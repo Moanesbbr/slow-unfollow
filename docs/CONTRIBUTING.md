@@ -20,7 +20,7 @@ are all welcome. Please read the [Code of Conduct](../CODE_OF_CONDUCT.md) first.
 ## Set up
 
 ```
-git clone <this repository>
+git clone https://github.com/Moanesbbr/slow-unfollow.git
 cd slow-unfollow
 pip install -r requirements.txt
 ```

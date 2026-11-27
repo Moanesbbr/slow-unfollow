@@ -6,6 +6,9 @@
 
 #### Unfollow at human pace. Never sees your password.
 
+[![tests](https://github.com/Moanesbbr/slow-unfollow/actions/workflows/tests.yml/badge.svg)](https://github.com/Moanesbbr/slow-unfollow/actions/workflows/tests.yml)
+[![Last commit](https://img.shields.io/github/last-commit/Moanesbbr/slow-unfollow?color=a5c8ff)](https://github.com/Moanesbbr/slow-unfollow/commits/main)
+[![Stars](https://img.shields.io/github/stars/Moanesbbr/slow-unfollow?style=flat&color=f9a8d4)](https://github.com/Moanesbbr/slow-unfollow/stargazers)
 ![License: MIT](https://img.shields.io/badge/license-MIT-8b7cf6)
 ![Platform: Windows 10 / 11](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-60a5fa)
 ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-f9a8d4)
@@ -30,6 +33,12 @@ You sign in on Instagram's own page inside the app, so it never sees your passwo
 leaves your PC.
 
 <p align="center"><img src="assets/screenshots/dark-01-home.png" alt="SlowUnfollow home: a cleanup running at human pace" width="90%"></p>
+
+> [!NOTE]
+> **Early preview (0.1.0, not released yet).** Insights, Changes and the safe list work today.
+> The automatic cleanup passes its tests (including weeks of simulated runs), but hasn't finished
+> live runs on real accounts yet. If you try it: start with **Test mode** (Settings), which looks
+> everything up and clicks nothing.
 
 > [!IMPORTANT]
 > Instagram's terms don't allow automated actions, and Instagram may limit or block accounts that
@@ -112,7 +121,7 @@ The screenshots use made-up demo data (`python -m slowunfollow.app.preview`), ne
 [roadmap](#%EF%B8%8F-roadmap)).
 
 ```
-git clone <this repository>
+git clone https://github.com/Moanesbbr/slow-unfollow.git
 cd slow-unfollow
 pip install -r requirements.txt
 pythonw -m slowunfollow app
