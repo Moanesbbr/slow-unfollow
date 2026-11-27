@@ -1,0 +1,25 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: windows-latest
+    strategy:
+      matrix:
+        python: ["3.11", "3.13"]
+    env:
+      SLOWUNFOLLOW_NO_FSYNC: "1"
+      SLOWUNFOLLOW_REAL_EXPORT: "off"
+      QT_QPA_PLATFORM: offscreen
+      QT_QPA_FONTDIR: C:/Windows/Fonts
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: python -m unittest discover -s tests -v

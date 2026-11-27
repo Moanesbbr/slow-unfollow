@@ -1,0 +1,310 @@
+"""Read Meta's Instagram export (JSON) into one Snapshot.
+
+An export can be one .zip, several .zip parts (big accounts get "File 1 of 2", "File 2 of 2"),
+or an unzipped folder. Only these files are read; everything else in the export is ignored:
+
+    connections/followers_and_following/*      who follows whom, requests, blocked, ...
+    personal_information/personal_information/personal_information.json   the account's username
+    personal_information/personal_information/profile_changes.json        username/bio history
+    security_and_login_information/.../profile_privacy_changes.json       public/private history
+
+Two shapes exist in the 2026 exports and both are handled:
+    string_list_data  [{"href", "value", "timestamp"}]                  followers, following
+    label_values      [{"label": "Username", "value"}, ...] + timestamp  everything else
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import zipfile
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+
+USER_RE = re.compile(r"instagram\.com/(?:_u/)?([A-Za-z0-9._]+)")
+FILE_DATE_RE = re.compile(r"instagram-(.+?)-(\d{4}-\d{2}-\d{2})")
+DELETED_PREFIX = "__deleted__"
+
+# file name (without .json, lower case, numeric part suffix removed) -> Snapshot field
+LIST_FILES = {
+    "followers": "followers",
+    "following": "following",
+    "close_friends": "close_friends",
+    "pending_follow_requests": "requests_sent",
+    "recent_follow_requests": "requests_sent_recent",
+    "follow_requests_you've_received": "requests_received",
+    "recently_unfollowed_profiles": "recently_unfollowed",
+    "blocked_profiles": "blocked",
+    "restricted_profiles": "restricted",
+    "hide_story_from": "hide_story_from",
+    "profiles_you've_favorited": "favorites",
+    "removed_suggestions": "removed_suggestions",
+}
+
+
+def norm(u):
+    """Lower-case username without '@' and spaces, or None."""
+    if not isinstance(u, str):
+        return None
+    u = u.strip().lstrip("@").lower()
+    return u or None
+
+
+def fix_text(s):
+    """Meta's JSON export stores UTF-8 text as if each byte were a Latin-1 character
+    ("RawaaÃ­" instead of "Rawaaí"). Undo that; leave text that isn't affected alone."""
+    if not isinstance(s, str) or not s:
+        return s or ""
+    try:
+        return s.encode("latin-1").decode("utf-8")
+    except (UnicodeEncodeError, UnicodeDecodeError):
+        return s
+
+
+def to_seconds(ts):
+    try:
+        ts = int(ts)
+    except (TypeError, ValueError):
+        return None
+    if ts <= 0:
+        return None
+    return ts // 1000 if ts > 1e12 else ts
+
+
+def day(ts):
+    """'YYYY-MM-DD' (UTC) for a timestamp, '' when unknown."""
+    ts = to_seconds(ts)
+    return datetime.fromtimestamp(ts, timezone.utc).strftime("%Y-%m-%d") if ts else ""
+
+
+@dataclass
+class Entry:
+    """One account in one list: when it got there, plus whatever the export says about it."""
+    username: str
+    timestamp: int | None = None      # seconds; when they followed / you followed / the request was sent
+    name: str = ""                    # display name (only in label_values files)
+    fbid: str = ""                    # stable account id (only in label_values files; survives renames)
+
+
+@dataclass
+class Snapshot:
+    owner: str = ""                   # the account the export belongs to
+    taken_at: str = ""                # 'YYYY-MM-DD', the day Meta made the export
+    sources: list = field(default_factory=list)
+    followers: dict = field(default_factory=dict)        # username -> Entry
+    following: dict = field(default_factory=dict)
+    close_friends: dict = field(default_factory=dict)
+    requests_sent: dict = field(default_factory=dict)    # your follow requests, still pending
+    requests_sent_recent: dict = field(default_factory=dict)
+    requests_received: dict = field(default_factory=dict)
+    recently_unfollowed: dict = field(default_factory=dict)
+    blocked: dict = field(default_factory=dict)
+    restricted: dict = field(default_factory=dict)
+    hide_story_from: dict = field(default_factory=dict)
+    favorites: dict = field(default_factory=dict)
+    removed_suggestions: dict = field(default_factory=dict)
+    deleted: dict = field(default_factory=dict)          # list name -> count of deleted accounts skipped
+    profile_changes: list = field(default_factory=list)  # [{"what", "old", "new", "date"}]
+    privacy: list = field(default_factory=list)          # [(timestamp, "public"|"private")], newest first
+    files_read: dict = field(default_factory=dict)       # field -> number of files
+
+    # ---- relationships
+    @property
+    def mutuals(self):
+        return set(self.followers) & set(self.following)
+
+    @property
+    def not_following_back(self):
+        """You follow them, they don't follow you."""
+        return set(self.following) - set(self.followers)
+
+    @property
+    def fans(self):
+        """They follow you, you don't follow them."""
+        return set(self.followers) - set(self.following)
+
+    @property
+    def is_private(self):
+        return bool(self.privacy) and self.privacy[0][1] == "private"
+
+    def has_lists(self):
+        return bool(self.followers) and bool(self.following)
+
+    def relation(self, u):
+        """Short label for how an account relates to the owner."""
+        f, g = u in self.followers, u in self.following
+        if f and g:
+            return "mutual"
+        if g:
+            return "you follow"
+        if f:
+            return "follows you"
+        if u in self.requests_sent:
+            return "you requested"
+        if u in self.requests_received:
+            return "requested you"
+        return ""
+
+    def known_usernames(self):
+        out = set()
+        for name in LIST_FILES.values():
+            out.update(getattr(self, name))
+        return out
+
+
+# ---------------------------------------------------------------- reading files
+
+class _Source:
+    """Read access to one .zip or one folder."""
+
+    def __init__(self, path):
+        self.path = path
+        self.zf = zipfile.ZipFile(path) if os.path.isfile(path) and zipfile.is_zipfile(path) else None
+        if not self.zf and not os.path.isdir(path):
+            raise ValueError(f"not a .zip or folder: {path}")
+
+    def names(self):
+        if self.zf:
+            return [n for n in self.zf.namelist() if n.lower().endswith(".json")]
+        out = []
+        for root, _, files in os.walk(self.path):
+            for f in files:
+                if f.lower().endswith(".json"):
+                    out.append(os.path.relpath(os.path.join(root, f), self.path).replace("\\", "/"))
+        return out
+
+    def load(self, name):
+        if self.zf:
+            raw = self.zf.read(name)
+        else:
+            with open(os.path.join(self.path, name), "rb") as fh:
+                raw = fh.read()
+        return json.loads(raw.decode("utf-8", "replace"))
+
+    def made_on(self, name):
+        """Date the file was written into the zip (Meta's export time), or ''."""
+        if self.zf:
+            y, m, d = self.zf.getinfo(name).date_time[:3]
+            return f"{y:04d}-{m:02d}-{d:02d}"
+        return ""
+
+    def close(self):
+        if self.zf:
+            self.zf.close()
+
+
+def list_field(name):
+    """Snapshot field for an export file path, or None."""
+    n = name.lower().replace("\\", "/")
+    if "followers_and_following/" not in n:
+        return None
+    base = n.rsplit("/", 1)[-1][:-5]           # drop .json
+    base = re.sub(r"_\d+$", "", base)           # followers_1 -> followers
+    return LIST_FILES.get(base)
+
+
+def entries(node):
+    """Yield Entry objects from any of the export's list shapes. Recurses, because the wrapper
+    key changes between files (relationships_following, a bare list, a single dict, ...)."""
+    if isinstance(node, dict):
+        lv = node.get("label_values")
+        if isinstance(lv, list):
+            vals = {i.get("label"): i.get("value") for i in lv if isinstance(i, dict)}
+            u = norm(vals.get("Username"))
+            if u:
+                # fix first, strip after: in Meta's mojibake a UTF-8 continuation byte 0xA0 looks like a
+                # no-break space, and stripping it first breaks a name's last character (à, some Arabic)
+                yield Entry(u, to_seconds(node.get("timestamp")), fix_text(vals.get("Name") or "").strip(),
+                            str(node.get("fbid") or ""))
+        sld = node.get("string_list_data")
+        if isinstance(sld, list):
+            title = norm(node.get("title"))
+            for item in sld:
+                if not isinstance(item, dict):
+                    continue
+                u = norm(item.get("value")) or title
+                if not u or "/" in u:
+                    m = USER_RE.search(item.get("href") or "")
+                    u = norm(m.group(1)) if m else None
+                if u:
+                    yield Entry(u, to_seconds(item.get("timestamp")))
+        for k, v in node.items():
+            if k not in ("string_list_data", "label_values"):
+                yield from entries(v)
+    elif isinstance(node, list):
+        for v in node:
+            yield from entries(v)
+
+
+def _string_map(node, key):
+    v = (node.get("string_map_data") or {}).get(key) or {}
+    return fix_text(v.get("value") or ""), to_seconds(v.get("timestamp"))
+
+
+def load(paths) -> Snapshot:
+    """Build a Snapshot from one path or a list of paths (zip parts or folders)."""
+    if isinstance(paths, (str, os.PathLike)):
+        paths = [paths]
+    snap = Snapshot(sources=[os.fspath(p) for p in paths])
+    name_dates, zip_dates = [], []          # Meta's file name is the best source; zip entry time is the fallback
+    for p in snap.sources:
+        m = FILE_DATE_RE.search(os.path.basename(p))
+        if m:
+            snap.owner = snap.owner or norm(m.group(1)) or ""
+            name_dates.append(m.group(2))
+        src = _Source(p)
+        try:
+            for name in src.names():
+                low = name.lower()
+                fld = list_field(name)
+                if fld:
+                    data = src.load(name)
+                    target = getattr(snap, fld)
+                    for e in entries(data):
+                        if e.username.startswith(DELETED_PREFIX):
+                            snap.deleted[fld] = snap.deleted.get(fld, 0) + 1
+                            continue
+                        old = target.get(e.username)
+                        if old is None or (e.timestamp and (not old.timestamp or e.timestamp < old.timestamp)):
+                            target[e.username] = e
+                    snap.files_read[fld] = snap.files_read.get(fld, 0) + 1
+                    if fld == "followers" and src.made_on(name):
+                        zip_dates.append(src.made_on(name))
+                elif low.endswith("personal_information/personal_information.json"):
+                    for node in src.load(name).get("profile_user") or []:
+                        u, _ = _string_map(node, "Username")
+                        if norm(u):
+                            snap.owner = norm(u)
+                elif low.endswith("profile_changes.json"):
+                    for node in src.load(name).get("profile_profile_change") or []:
+                        what, _ = _string_map(node, "Changed")
+                        old, _ = _string_map(node, "Previous value")
+                        new, _ = _string_map(node, "New value")
+                        _, ts = _string_map(node, "Change date")
+                        snap.profile_changes.append({"what": what, "old": old, "new": new, "date": day(ts)})
+                elif low.endswith("profile_privacy_changes.json"):
+                    for node in src.load(name).get("account_history_account_privacy_history") or []:
+                        title = (node.get("title") or "").lower()
+                        ts = next((to_seconds(i.get("timestamp")) for i in node.get("string_list_data") or []), None)
+                        if ts and ("private" in title or "public" in title):
+                            snap.privacy.append((ts, "private" if "private" in title else "public"))
+        finally:
+            src.close()
+    snap.privacy.sort(reverse=True)
+    snap.profile_changes.sort(key=lambda c: c["date"], reverse=True)
+    dates = name_dates or zip_dates
+    snap.taken_at = max(dates) if dates else ""
+    return snap
+
+
+def looks_like_export(path):
+    """True if a .zip or folder contains the followers/following lists."""
+    try:
+        src = _Source(path)
+    except (ValueError, OSError, zipfile.BadZipFile):
+        return False
+    try:
+        return any(list_field(n) in ("followers", "following") for n in src.names())
+    finally:
+        src.close()

@@ -1,0 +1,723 @@
+"""The only part that touches Instagram: a real Chrome window (Selenium) with the app's own
+profile, so the user's normal Chrome is never used and the password is never seen by the app.
+
+Ported from the original bot, with all its safety checks:
+- every list is opened from a freshly loaded profile, and the click on "N followers" only happens
+  after checking the element under the click point really is that link (a page that moves can never
+  turn the click into a click on a post)
+- search results must be the same on 2 reads before they are trusted
+- unfollow: only if they're NOT in my Followers search and ARE in my Following search
+- remove: only if their row in my Followers list shows "Follow" next to "Remove" (= I don't follow
+  them); verified afterwards in the open list, or in a freshly opened list if it closed
+- never types a password, never solves a security check: login / challenge / block are returned
+  to the engine, which stops and tells the user
+- every browser session starts with session_check(): signed in as the right account, Instagram
+  shown in English; otherwise nothing is clicked and the user is told what to change
+
+New here: cancel a sent follow request, read a profile (verified badge, follower count) and
+accept/decline received requests (experimental: not yet tested on a real private account).
+"""
+
+from __future__ import annotations
+
+import os
+import random
+import re
+import time
+from datetime import datetime
+
+from . import store
+
+JS_SEARCH_STATE = r"""
+const name = arguments[0];
+const ds = [...document.querySelectorAll('div[role="dialog"]')].filter(d => d.querySelector('input'));
+const d = ds[ds.length - 1];
+if (!d) return 'nodialog';
+const inp = d.querySelector('input');
+if (!inp || inp.value !== name) return 'typing';
+if (d.querySelector('a[href="/' + name + '/"]')) return 'found';
+if (/No results found|No users found|No results/i.test(d.innerText)) return 'none';
+return 'loading';
+"""
+
+JS_LIST_INPUT = r"""
+const ds = [...document.querySelectorAll('div[role="dialog"]')].filter(d => d.querySelector('input'));
+const d = ds[ds.length - 1];
+return d ? d.querySelector('input') : null;
+"""
+
+# Row button for exactly one user. Refuses if the row contains any other profile link.
+# arguments[2] = root selector ('dialog' = the open list, otherwise a CSS selector of the page part).
+JS_ROW_BUTTON = r"""
+const [name, labels, where] = arguments;
+let d;
+if (!where || where === 'dialog') {
+  const ds = [...document.querySelectorAll('div[role="dialog"]')].filter(x => x.querySelector('input'));
+  d = ds[ds.length - 1];
+} else { d = document.querySelector(where); }
+if (!d) return null;
+const a = d.querySelector('a[href="/' + name + '/"]');
+if (!a) return null;
+const txt = b => (b.innerText || '').trim();
+let row = a;
+while (row && row !== d) {
+  const btns = [...row.querySelectorAll('button, [role="button"]')].filter(b => labels.includes(txt(b)));
+  if (btns.length) {
+    const links = new Set([...row.querySelectorAll('a[href^="/"]')].map(x => x.getAttribute('href'))
+                          .filter(h => /^\/[A-Za-z0-9._]+\/$/.test(h)));
+    if (links.size !== 1) return null;
+    return btns[0];
+  }
+  row = row.parentElement;
+}
+return null;
+"""
+
+JS_ROW_BUTTONS = r"""
+const [name, anchor] = arguments;
+const ds = [...document.querySelectorAll('div[role="dialog"]')].filter(d => d.querySelector('input'));
+const d = ds[ds.length - 1];
+if (!d) return null;
+const a = d.querySelector('a[href="/' + name + '/"]');
+if (!a) return null;
+const txt = b => (b.innerText || '').trim();
+let row = a;
+while (row && row !== d) {
+  const btns = [...row.querySelectorAll('button, [role="button"]')];
+  if (btns.some(b => txt(b) === anchor)) {
+    const links = new Set([...row.querySelectorAll('a[href^="/"]')].map(x => x.getAttribute('href'))
+                          .filter(h => /^\/[A-Za-z0-9._]+\/$/.test(h)));
+    return links.size === 1 ? btns.map(txt) : null;
+  }
+  row = row.parentElement;
+}
+return null;
+"""
+
+JS_ROW_STATE = r"""
+const name = arguments[0];
+const ds = [...document.querySelectorAll('div[role="dialog"]')].filter(d => d.querySelector('input'));
+const d = ds[ds.length - 1];
+if (!d) return {dialog: false};
+const a = d.querySelector('a[href="/' + name + '/"]');
+if (!a) return {dialog: true, row: false};
+const txt = b => (b.innerText || '').trim();
+let row = a;
+while (row && row !== d) {
+  const links = new Set([...row.querySelectorAll('a[href^="/"]')].map(x => x.getAttribute('href'))
+                        .filter(h => /^\/[A-Za-z0-9._]+\/$/.test(h)));
+  if (links.size > 1) break;
+  const btns = [...row.querySelectorAll('button, [role="button"]')].map(txt).filter(Boolean);
+  if (btns.length) return {dialog: true, row: true, buttons: btns};
+  row = row.parentElement;
+}
+return {dialog: true, row: true, buttons: []};
+"""
+
+# Confirmation dialogs ("Unfollow?" / "Remove follower?") have no search box.
+JS_CONFIRM_BUTTON = r"""
+const labels = arguments[0];
+const ds = [...document.querySelectorAll('div[role="dialog"]')].filter(d => !d.querySelector('input'));
+for (const d of ds.reverse()) {
+  const b = [...d.querySelectorAll('button, [role="button"]')].find(x => labels.includes((x.innerText || '').trim()));
+  if (b) return b;
+}
+return null;
+"""
+
+JS_OPEN_LINK = r"""
+const [me, kind] = arguments;
+const exact = [...document.querySelectorAll('main a, main [role="link"], main [role="button"]')].find(e => {
+  const t = (e.innerText || '').trim().toLowerCase();
+  return t.endsWith(kind) && /^[0-9.,]+\s*[km]?\s*$/.test(t.slice(0, t.length - kind.length));
+});
+if (exact) return exact;
+let a = document.querySelector('a[href="/' + me + '/' + kind + '/"]');
+if (!a) a = [...document.querySelectorAll('header a, header li, header span, header div')]
+              .find(e => (e.innerText || '').trim().toLowerCase().endsWith(' ' + kind) && e.children.length < 6);
+return a || null;
+"""
+
+JS_HIT_OK = r"""
+const el = arguments[0];
+const r = el.getBoundingClientRect();
+if (!r.width || !r.height || r.top < 0 || r.bottom > innerHeight) return false;
+const h = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+return !!h && (h === el || el.contains(h));
+"""
+
+JS_POPUP = r"""
+const labels = ['Not Now', 'Not now', 'Decline optional cookies', 'Only allow essential cookies'];
+for (const d of document.querySelectorAll('div[role="dialog"]')) {
+  const b = [...d.querySelectorAll('button, [role="button"]')].find(x => labels.includes((x.innerText || '').trim()));
+  if (b) { return b; }
+}
+return null;
+"""
+
+# What a profile page shows: the action buttons in its header, the verified badge, the follower count.
+JS_PROFILE = r"""
+const root = document.querySelector('main header') || document.querySelector('header');
+const body = document.body ? document.body.innerText : '';
+if (/Sorry, this page isn.t available|Profile isn.t available|page may have been removed/i.test(body))
+  return {gone: true};
+if (!root) return {loading: true};
+const txt = b => (b.innerText || '').trim();
+const buttons = [...root.querySelectorAll('button, [role="button"]')].map(txt).filter(Boolean);
+const verified = !!root.querySelector('svg[aria-label="Verified"], [title="Verified"]');
+let followers = null, exact = null;
+for (const e of document.querySelectorAll('main a, main li, main span, main [role="link"], header a, header li')) {
+  const t = txt(e).toLowerCase();
+  if (/^[0-9.,]+\s*[km]?\s+followers?$/.test(t) && e.children.length < 6) {
+    followers = t;
+    const s = e.querySelector('span[title]');
+    if (s) exact = s.getAttribute('title');
+    break;
+  }
+}
+return {buttons, verified, followers, exact, private: /This account is private/i.test(body)};
+"""
+
+# Who is signed in: {form: true} on a login form, {user: name} when a profile link shows who it is,
+# {out: true} when the page offers "Log in" / "Sign up" (signed out), {} when it can't tell.
+JS_SIGNED_IN_AS = r"""
+const me = arguments[0];
+if (document.querySelector('input[name="username"]')) return {form: true};
+if (document.querySelector('a[href="/' + me + '/"]')) return {user: me};
+const links = [...document.querySelectorAll('a[href^="/"]')];
+const p = links.find(a => /^profile$/i.test((a.innerText || '').trim()));
+const m = /^\/([A-Za-z0-9._]+)\/$/.exec(p ? p.getAttribute('href') : '');
+if (m) return {user: m[1].toLowerCase()};
+if (links.some(a => /\/accounts\/(login|emailsignup)/.test(a.getAttribute('href') || '')) ||
+    [...document.querySelectorAll('button, a')].some(b => /^(log in|sign up)$/i.test((b.innerText || '').trim())))
+  return {out: true};
+return {};
+"""
+
+BLOCK_RE = re.compile(r"try again later|we restrict certain activity|action blocked|"
+                      r"please wait a few minutes|we limit how often|temporarily (?:locked|blocked)", re.I)
+CHALLENGE_RE = re.compile(r"confirm it'?s you|suspicious (?:login|activity)|help us confirm|"
+                          r"enter the code we sent|we detected an unusual", re.I)
+
+FOLLOW_REQUESTS_URL = "https://www.instagram.com/accounts/activity/?followRequests=1"
+
+
+def parse_count(text, exact=None):
+    """'12,345 followers' / '12.3k followers' / '1.2M' -> int, or None."""
+    for t in (exact, text):
+        if not t:
+            continue
+        m = re.search(r"([0-9][0-9.,]*)\s*([km]?)", t.lower())
+        if not m:
+            continue
+        num, unit = m.group(1), m.group(2)
+        if unit:
+            try:
+                return int(float(num.replace(",", "")) * (1000 if unit == "k" else 1_000_000))
+            except ValueError:
+                continue
+        digits = num.replace(",", "").replace(".", "")
+        if digits.isdigit():
+            return int(digits)
+    return None
+
+
+def kill_own_browsers(profile_dir):
+    """Close Chrome processes that use this app's own profile (never the user's normal Chrome,
+    never another program's profile)."""
+    try:
+        import psutil
+    except ImportError:
+        return 0
+    prof = os.path.normcase(os.path.abspath(profile_dir))
+    n = 0
+    for p in psutil.process_iter(["name", "cmdline"]):
+        try:
+            name = (p.info["name"] or "").lower()
+            args = [os.path.normcase(a) for a in (p.info["cmdline"] or [])]
+            if name == "chrome.exe" and any(a == f"--user-data-dir={prof}" for a in args):
+                p.kill()
+                n += 1
+        except (psutil.Error, OSError):
+            pass
+    return n
+
+
+class Instagram:
+    """Driver used by the engine. `me` = the account being cleaned (must be the one signed in)."""
+
+    def __init__(self, account, cfg, log=None, hidden=None):
+        self.me = account
+        self.cfg = cfg
+        self.d = None
+        self.last_used = 0
+        self.lost = {}
+        self.lang = ""
+        self.profile_dir = store.browser_profile(account)
+        self.shots_dir = store.file_in(account, "shots")
+        self.hidden = cfg.get("hide_browser", True) if hidden is None else hidden
+        self.log = log or (lambda *a: None)
+
+    # ---- lifecycle
+    def start(self):
+        if self.d:
+            return
+        from selenium import webdriver
+        opts = webdriver.ChromeOptions()
+        opts.add_argument(f"--user-data-dir={os.path.abspath(self.profile_dir)}")
+        opts.add_argument("--window-size=1200,900")
+        opts.add_argument("--lang=en-US")          # the checks read English button texts
+        if self.hidden:
+            opts.add_argument("--window-position=-32000,-32000")
+        for flag in ("--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding",
+                     "--disable-background-timer-throttling",
+                     "--disk-cache-size=104857600"):      # 100 MB: the profile folder doesn't grow for weeks
+            opts.add_argument(flag)
+        opts.add_experimental_option("prefs", {"intl.accept_languages": "en-US,en"})
+        self.log("starting browser")
+        try:
+            self.d = webdriver.Chrome(options=opts)
+        except Exception as e:
+            n = kill_own_browsers(self.profile_dir)
+            self.log(f"browser did not start ({type(e).__name__}); closed {n} leftover Chrome processes, retrying")
+            time.sleep(3)
+            self.d = webdriver.Chrome(options=opts)
+        self.d.set_page_load_timeout(60)
+        if self.hidden:
+            self.hide_window()
+        self.last_used = time.time()
+
+    def alive(self):
+        if not self.d:
+            return False
+        try:
+            self.d.window_handles
+            return True
+        except Exception:
+            return False
+
+    def _windows(self):
+        import psutil
+        import win32gui
+        import win32process
+        pids = set()
+        try:
+            for c in psutil.Process(self.d.service.process.pid).children(recursive=True):
+                pids.add(c.pid)
+        except Exception:
+            return []
+        found = []
+
+        def cb(h, _):
+            try:
+                if win32process.GetWindowThreadProcessId(h)[1] in pids and win32gui.GetWindowText(h):
+                    found.append(h)
+            except Exception:
+                pass
+            return True
+        win32gui.EnumWindows(cb, None)
+        return found
+
+    def hide_window(self):
+        try:
+            import win32con
+            import win32gui
+            for h in self._windows():
+                win32gui.ShowWindow(h, win32con.SW_HIDE)
+        except Exception as e:
+            self.log(f"could not hide the browser window: {e}")
+
+    def park(self):
+        """Leave Instagram between actions: a blank page uses next to no CPU, memory or disk, and
+        costs nothing, because every action starts by loading a fresh page anyway."""
+        if self.d:
+            try:
+                self.d.get("about:blank")
+            except Exception:
+                pass
+
+    def quit(self):
+        if self.d:
+            try:
+                self.d.quit()
+            except Exception:
+                pass
+            self.d = None
+            self.log("browser closed")
+
+    # ---- helpers
+    def js(self, script, *args):
+        return self.d.execute_script(script, *args)
+
+    def pause(self, a, b):
+        time.sleep(random.uniform(a, b))
+
+    def wait_for(self, fn, timeout=10, step=0.4):
+        end = time.time() + timeout
+        while time.time() < end:
+            try:
+                v = fn()
+                if v:
+                    return v
+            except Exception:
+                pass
+            time.sleep(step)
+        return None
+
+    def shot(self, tag):
+        try:
+            os.makedirs(self.shots_dir, exist_ok=True)
+            p = os.path.join(self.shots_dir, f"{datetime.now():%Y%m%d-%H%M%S}-{tag}.png")
+            self.d.save_screenshot(p)
+            return p
+        except Exception:
+            return None
+
+    def dismiss_popups(self):
+        for _ in range(3):
+            b = self.js(JS_POPUP)
+            if not b:
+                return
+            self.log(f"dismissing popup: {b.text.strip()}")
+            b.click()
+            self.pause(0.8, 1.6)
+
+    def trouble(self):
+        """None, or 'login' / 'challenge' / 'block'."""
+        url = self.d.current_url
+        if "/challenge" in url or "/checkpoint" in url or "/accounts/suspended" in url:
+            return "challenge"
+        if "/accounts/login" in url or self.js("return !!document.querySelector('input[name=\"username\"]')"):
+            return "login"
+        text = self.js("return document.body ? document.body.innerText.slice(0, 20000) : ''") or ""
+        if BLOCK_RE.search(text):
+            return "block"
+        if CHALLENGE_RE.search(text):
+            return "challenge"
+        return None
+
+    def load(self, url):
+        self.last_used = time.time()
+        self.d.get(url)
+        self.pause(2.5, 4.5)
+        self.dismiss_popups()
+        return self.trouble()
+
+    def signed_in_as(self):
+        """{form|user|out} as JS_SIGNED_IN_AS describes."""
+        return self.js(JS_SIGNED_IN_AS, self.me) or {}
+
+    def logged_in(self):
+        """(True, None) when signed in as `me`; (False, 'login'|'challenge'|'block'|'other_account').
+        'other_account' only when another username is actually visible; anything unclear = 'login'."""
+        t = self.load("https://www.instagram.com/")
+        if t:
+            return False, t
+        r = self.wait_for(lambda: (lambda x: x if x.get("user") or x.get("form") or x.get("out") else None)(
+            self.signed_in_as()), 10) or {}
+        if r.get("user") == self.me:
+            return True, None
+        if r.get("user"):
+            return False, "other_account"
+        return False, self.trouble() or "login"
+
+    def page_lang(self):
+        """The page's language code ('en', 'fr', 'ar', ...), '' when it doesn't say."""
+        try:
+            return (self.js("return (document.documentElement.getAttribute('lang') || '')") or "").lower()
+        except Exception:
+            return ""
+
+    def session_check(self):
+        """Run once at the start of every browser session, before any action. None = go on, or
+        'login' | 'challenge' | 'block' | 'other_account' | 'language'.
+
+        - The signed-in account must be `me`: in a list opened while signed in as someone else, the
+          buttons would belong to that other account.
+        - Instagram must be shown in English: every check reads English button texts. Instagram shows
+          a signed-in account in its own language setting, whatever Chrome's language is, so without
+          this a French or Arabic account would fail safe on every action and loop on error pauses.
+          A page that gives no language passes; the button checks still fail safe."""
+        ok, t = self.logged_in()
+        if not ok:
+            return t
+        self.lang = self.page_lang()
+        if self.lang and not self.lang.startswith("en"):
+            return "language"
+        return None
+
+    # ---- lists
+    def open_list(self, kind):
+        from selenium.common.exceptions import ElementClickInterceptedException
+        profile = f"https://www.instagram.com/{self.me}/"
+        for _ in range(3):
+            t = self.load(profile)
+            if t:
+                return t
+            link = self.wait_for(lambda: self.js(JS_OPEN_LINK, self.me, kind), 10)
+            if not link:
+                continue
+            self.js("arguments[0].scrollIntoView({block: 'center'});", link)
+            self.pause(1.0, 1.8)
+            if not (self.js(JS_HIT_OK, link) and self.js(JS_HIT_OK, link)):
+                self.log(f"  {kind} link is covered or moving; reloading instead of clicking")
+                continue
+            try:
+                link.click()
+            except ElementClickInterceptedException:
+                continue
+            self.pause(1.5, 3)
+            if self.wait_for(lambda: self.js(JS_LIST_INPUT), 12):
+                return None
+            t = self.trouble()
+            if t:
+                return t
+            self.shot(f"wrong-click-{kind}")
+            self.log(f"  clicking {kind} did not open the list (now at {self.d.current_url}); reloading")
+        raise RuntimeError(f"{kind} dialog did not open")
+
+    def search(self, name):
+        """'found' | 'none' | 'unknown' in the currently open list dialog."""
+        from selenium.webdriver.common.keys import Keys
+        box = self.js(JS_LIST_INPUT)
+        box.click()
+        for _ in range(3):
+            box.send_keys(Keys.CONTROL, "a")
+            box.send_keys(Keys.BACKSPACE)
+            self.pause(0.3, 0.6)
+            left = box.get_attribute("value") or ""
+            if not left:
+                break
+            box.send_keys(Keys.BACKSPACE * (len(left) + 2))
+            self.pause(0.3, 0.6)
+        if box.get_attribute("value"):
+            return "unknown"
+        for ch in name:
+            box.send_keys(ch)
+            time.sleep(random.uniform(0.04, 0.16))
+        if box.get_attribute("value") != name:
+            return "unknown"
+        self.pause(2.5, 3.5)
+        state = self.wait_for(lambda: (lambda s: s if s in ("found", "none") else None)(
+            self.js(JS_SEARCH_STATE, name)), 12)
+        if not state:
+            return "unknown"
+        time.sleep(1.2)
+        return state if self.js(JS_SEARCH_STATE, name) == state else "unknown"
+
+    # ---- actions on the lists
+    def unfollow(self, name, dry):
+        t = self.open_list("followers")
+        if t:
+            return t
+        s = self.search(name)
+        if s == "found":
+            return "skip_follows_you"
+        if s != "none":
+            return "unknown"
+        t = self.open_list("following")
+        if t:
+            return t
+        s = self.search(name)
+        if s == "none":
+            return "skip_not_following"
+        if s != "found":
+            return "unknown"
+        btn = self.js(JS_ROW_BUTTON, name, ["Following", "Requested"], "dialog")
+        if not btn:
+            self.shot(f"nobutton-{name}")
+            return "error_no_button"
+        if dry:
+            return "dry"
+        btn.click()
+        self.pause(1.0, 2.0)
+        confirm = self.wait_for(lambda: self.js(JS_CONFIRM_BUTTON, ["Unfollow"]), 6)
+        if confirm:
+            confirm.click()
+        self.pause(2.0, 3.5)
+        t = self.trouble()
+        if t:
+            return t
+        after = self.js(JS_ROW_BUTTON, name, ["Follow", "Following", "Requested"], "dialog")
+        if after is not None and after.text.strip() == "Follow":
+            return "done"
+        self.shot(f"unverified-{name}")
+        return "error_unverified"
+
+    def remove(self, name, dry, everyone=False):
+        """Remove a follower. Normally only when their row shows "Follow" next to "Remove" (I don't
+        follow them = not a mutual). `everyone=True` (the user chose to remove all followers) skips
+        that one check; the safe list still applies before this is called."""
+        t = self.open_list("followers")
+        if t:
+            return t
+        s = self.search(name)
+        if s == "none":
+            return "skip_not_follower"
+        if s != "found":
+            return "unknown"
+        row = self.js(JS_ROW_BUTTONS, name, "Remove")
+        if row is None:
+            self.shot(f"nobutton-{name}")
+            return "error_no_button"
+        if "Follow" not in row and not everyone:
+            return "skip_you_follow_them"
+        btn = self.js(JS_ROW_BUTTON, name, ["Remove"], "dialog")
+        if not btn:
+            self.shot(f"nobutton-{name}")
+            return "error_no_button"
+        if dry:
+            return "dry"
+        btn.click()
+        self.pause(1.0, 2.0)
+        confirm = self.wait_for(lambda: self.js(JS_CONFIRM_BUTTON, ["Remove"]), 6)
+        if not confirm:
+            self.shot(f"noconfirm-{name}")
+            return "error_no_confirm"
+        confirm.click()
+        self.pause(2.0, 3.5)
+        t = self.trouble()
+        if t:
+            return t
+        st = self.js(JS_ROW_STATE, name) or {}
+        if st.get("dialog"):
+            if not st.get("row") or "Remove" not in st.get("buttons", []):
+                return "done"
+            self.shot(f"unverified-{name}")
+            return "error_unverified"
+        self.log(f"  the list closed after removing @{name}; checking again in a fresh list")
+        t = self.open_list("followers")
+        if t:
+            return t
+        if self.search(name) == "none":
+            return "done"
+        self.shot(f"unverified-{name}")
+        return "error_unverified"
+
+    def unfollow_everyone(self, name, dry):
+        """Unfollow even if they follow back (the user chose 'unfollow everyone')."""
+        t = self.open_list("following")
+        if t:
+            return t
+        s = self.search(name)
+        if s == "none":
+            return "skip_not_following"
+        if s != "found":
+            return "unknown"
+        btn = self.js(JS_ROW_BUTTON, name, ["Following", "Requested"], "dialog")
+        if not btn:
+            self.shot(f"nobutton-{name}")
+            return "error_no_button"
+        if dry:
+            return "dry"
+        btn.click()
+        self.pause(1.0, 2.0)
+        confirm = self.wait_for(lambda: self.js(JS_CONFIRM_BUTTON, ["Unfollow"]), 6)
+        if confirm:
+            confirm.click()
+        self.pause(2.0, 3.5)
+        t = self.trouble()
+        if t:
+            return t
+        after = self.js(JS_ROW_BUTTON, name, ["Follow", "Following", "Requested", "Follow Back"], "dialog")
+        if after is not None and after.text.strip() in ("Follow", "Follow Back"):
+            return "done"
+        self.shot(f"unverified-{name}")
+        return "error_unverified"
+
+    # ---- profile pages
+    def profile(self, name):
+        """dict(buttons, verified, followers:int|None, private) | 'gone' | trouble string."""
+        t = self.load(f"https://www.instagram.com/{name}/")
+        if t:
+            return t
+        info = self.wait_for(lambda: (lambda r: r if r and not r.get("loading") else None)(self.js(JS_PROFILE)), 10)
+        if not info:
+            return "unknown"
+        if info.get("gone"):
+            return "gone"
+        info["followers"] = parse_count(info.get("followers"), info.get("exact"))
+        return info
+
+    def cancel_request(self, name, dry):
+        """Cancel a follow request I sent. Only when their profile shows "Requested"; if it shows
+        "Following" they accepted since, and nothing is clicked."""
+        info = self.profile(name)
+        if isinstance(info, str):
+            return "skip_gone" if info == "gone" else info
+        b = info["buttons"]
+        if "Following" in b:
+            return "skip_accepted"
+        if "Requested" not in b:
+            return "skip_not_requested"
+        if dry:
+            return "dry"
+        btn = self.js(JS_ROW_BUTTON, name, ["Requested"], "main header") or self.js(
+            "return [...document.querySelectorAll('main header button, main header [role=\"button\"]')]"
+            ".find(b => (b.innerText||'').trim() === 'Requested') || null")
+        if not btn:
+            self.shot(f"nobutton-{name}")
+            return "error_no_button"
+        btn.click()
+        self.pause(1.0, 2.0)
+        confirm = self.wait_for(lambda: self.js(JS_CONFIRM_BUTTON, ["Unfollow", "Cancel request", "Withdraw request"]), 6)
+        if confirm:
+            confirm.click()
+        self.pause(2.0, 3.5)
+        t = self.trouble()
+        if t:
+            return t
+        again = self.profile(name)                 # verify on a fresh page
+        if isinstance(again, dict) and "Requested" not in again["buttons"] and \
+                any(x in again["buttons"] for x in ("Follow", "Follow Back")):
+            return "done"
+        self.shot(f"unverified-{name}")
+        return "error_unverified"
+
+    def answer_request(self, name, accept, dry):
+        """EXPERIMENTAL. Accept ("Confirm") or decline ("Delete") a follow request someone sent me
+        (private accounts only). Fails safe: no matching row/button = nothing clicked."""
+        t = self.load(FOLLOW_REQUESTS_URL)
+        if t:
+            return t
+        label = "Confirm" if accept else "Delete"
+        btn = self.wait_for(lambda: self.js(JS_ROW_BUTTON, name, [label], "body"), 10)
+        if not btn:
+            self.shot(f"norequest-{name}")
+            return "skip_no_request"
+        if dry:
+            return "dry"
+        btn.click()
+        self.pause(2.0, 3.5)
+        t = self.trouble()
+        if t:
+            return t
+        if self.js(JS_ROW_BUTTON, name, [label], "body") is None:
+            return "done"
+        self.shot(f"unverified-{name}")
+        return "error_unverified"
+
+    # ---- self-test
+    def sanity(self, known_mutuals, recent=None):
+        """A known mutual must be found in BOTH lists, or the search can't be trusted. Up to 3 tried
+        per list (a mutual may have left since the export: those end up in self.lost).
+        `recent` = {"followers": last removed, "following": last unfollowed}: each must still be gone."""
+        if isinstance(known_mutuals, str):
+            known_mutuals = [known_mutuals]
+        self.lost = {}
+        for kind in ("followers", "following"):
+            t = self.open_list(kind)
+            if t:
+                return t
+            for m in [m for m in known_mutuals if m not in self.lost][:3]:
+                s = self.search(m)
+                if s == "found":
+                    break
+                if s == "none":
+                    self.lost[m] = kind
+            else:
+                return "search_broken"
+            gone = (recent or {}).get(kind)
+            if gone and self.search(gone) == "found":
+                return f"undone:{kind}:{gone}"
+        return "ok"

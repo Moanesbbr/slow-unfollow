@@ -1,0 +1,25 @@
+# Personal data: never publish. The export, logs and browser session contain your followers,
+# messages and Instagram login cookies.
+export/
+logs/
+output/
+.bot_browser_profile/
+*.zip
+safe_list.json
+done.txt
+*.png
+# ...except the README's screenshots, made from demo data (python -m slowunfollow.app.preview)
+!assets/**/*.png
+
+# Notes that stay on the developer's PC
+CLAUDE.md
+council-skill.md
+.claude/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+build/
+dist/
+*.spec
