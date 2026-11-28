@@ -24,10 +24,14 @@ def series(i):
     return P["series"][i % len(P["series"])] if isinstance(i, int) else i
 
 
-def label(text="", name=None, wrap=False):
+def label(text="", name=None, wrap=False, plain=False):
+    """plain=True for text that comes from someone else (a chat title, an app name): shown as is,
+    never as HTML, so it can't carry a link."""
     lb = QtWidgets.QLabel(text)
     if name:
         lb.setObjectName(name)
+    if plain:
+        lb.setTextFormat(Qt.PlainText)
     lb.setWordWrap(wrap)
     lb.setTextInteractionFlags(Qt.TextSelectableByMouse | Qt.LinksAccessibleByMouse)
     lb.setOpenExternalLinks(True)
@@ -485,6 +489,173 @@ class Segmented(QtWidgets.QFrame):
 
     def value(self):
         return next((k for k, b in self.buttons.items() if b.isChecked()), None)
+
+    def clear(self):
+        self.group.setExclusive(False)
+        for b in self.buttons.values():
+            b.setChecked(False)
+        self.group.setExclusive(True)
+
+
+class RowsModel(QtCore.QAbstractListModel):
+    """A flat list of rows for a list view whose delegate paints them. ROW_ROLE gives the row itself;
+    a subclass can add a tooltip (tip) and a display text (text, used by filter proxies)."""
+    ROW_ROLE = Qt.UserRole
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.rows = []
+
+    def set_rows(self, rows):
+        self.beginResetModel()
+        self.rows = rows
+        self.endResetModel()
+
+    def rowCount(self, parent=QtCore.QModelIndex()):
+        return 0 if parent.isValid() else len(self.rows)
+
+    def data(self, index, role=Qt.DisplayRole):
+        if not index.isValid():
+            return None
+        r = self.rows[index.row()]
+        if role == self.ROW_ROLE:
+            return r
+        if role == Qt.ToolTipRole:
+            return self.tip(r)
+        if role == Qt.DisplayRole:
+            return self.text(r)
+        return None
+
+    def tip(self, row):
+        return None
+
+    def text(self, row):
+        return None
+
+
+class ChoiceCard(QtWidgets.QFrame):
+    """A big clickable option: title, a short line, a number. Emits clicked(key)."""
+    clicked = QtCore.Signal(str)
+
+    def __init__(self, key, title, text, number=""):
+        super().__init__()
+        self.key = key
+        self.setObjectName("choice")
+        self.setCursor(Qt.PointingHandCursor)
+        self.setMinimumHeight(140)
+        lay = QtWidgets.QVBoxLayout(self)
+        lay.setContentsMargins(18, 16, 18, 16)
+        lay.setSpacing(6)
+        lay.addWidget(label(title, "h2"))
+        lay.addWidget(label(text, "muted", wrap=True))
+        lay.addStretch(1)
+        self.number = label(number, "choiceNumber")
+        lay.addWidget(self.number)
+        for w in self.findChildren(QtWidgets.QLabel):
+            w.setTextInteractionFlags(Qt.NoTextInteraction)
+            w.setAttribute(Qt.WA_TransparentForMouseEvents)
+
+    def set_selected(self, on):
+        self.setProperty("selected", "true" if on else "false")
+        self.style().unpolish(self)
+        self.style().polish(self)
+
+    def mouseReleaseEvent(self, e):
+        if e.button() == Qt.LeftButton:
+            self.clicked.emit(self.key)
+
+
+class Alert(QtWidgets.QDialog):
+    """A centred card over a dimmed window: icon, title, text, buttons; optionally a number the user
+    types to confirm (the main button unlocks when it matches). exec_key() returns the pressed key."""
+
+    def __init__(self, parent, title, text, buttons, icon="flag", color=0, number=None):
+        super().__init__(parent)
+        self.key = None
+        self.number = number
+        self.setWindowFlags(Qt.Dialog | Qt.FramelessWindowHint)
+        self.setAttribute(Qt.WA_TranslucentBackground)
+        self.setModal(True)
+        outer = QtWidgets.QVBoxLayout(self)
+        outer.setContentsMargins(24, 24, 24, 24)
+        c = QtWidgets.QFrame()
+        c.setObjectName("alert")
+        shadow = QtWidgets.QGraphicsDropShadowEffect(c)
+        shadow.setBlurRadius(48)
+        shadow.setOffset(0, 12)
+        shadow.setColor(QtGui.QColor(0, 0, 0, 140))
+        c.setGraphicsEffect(shadow)
+        outer.addWidget(c)
+        lay = QtWidgets.QVBoxLayout(c)
+        lay.setContentsMargins(32, 28, 32, 24)
+        lay.setSpacing(12)
+        lay.addWidget(IconChip(icon, color, 60), 0, Qt.AlignHCenter)
+        t = label(title, "h2", wrap=True)
+        t.setAlignment(Qt.AlignHCenter)
+        lay.addWidget(t)
+        body = label(text, "muted", wrap=True)
+        body.setAlignment(Qt.AlignHCenter)
+        body.setMinimumWidth(380)
+        lay.addWidget(body)
+        self.input = None
+        if number is not None:
+            # also as a line of its own: Qt hides the placeholder of a centred box while it has focus,
+            # and this box has the focus from the start
+            hint = label(f"Type {number} to confirm", "rowTitle")
+            hint.setAlignment(Qt.AlignHCenter)
+            lay.addWidget(hint)
+            self.input = QtWidgets.QLineEdit()
+            self.input.setPlaceholderText(f"Type {number} to confirm")
+            self.input.setAlignment(Qt.AlignHCenter)
+            self.input.textChanged.connect(self._check)
+            lay.addWidget(self.input)
+        row = QtWidgets.QHBoxLayout()
+        row.setSpacing(8)
+        row.addStretch(1)
+        self.main = None
+        for key, text_, kind in buttons:
+            b = button(text_, kind, lambda _=False, k=key: self._press(k))
+            row.addWidget(b)
+            if kind == "primary" and self.main is None:
+                self.main = b
+        row.addStretch(1)
+        lay.addSpacing(4)
+        lay.addLayout(row)
+        self._check()
+
+    def _check(self):
+        if self.number is not None and self.main is not None:
+            typed = self.input.text().replace(",", "").replace(".", "").replace(" ", "").strip()
+            self.main.setEnabled(typed == str(self.number))
+
+    def _press(self, key):
+        self.key = key
+        self.accept()
+
+    def exec_key(self):
+        parent = self.parentWidget()
+        dim = None
+        if parent is not None and parent.window().isVisible():
+            win = parent.window()
+            dim = QtWidgets.QWidget(win)
+            dim.setObjectName("dim")
+            dim.setAttribute(Qt.WA_StyledBackground, True)
+            dim.setGeometry(win.rect())
+            dim.show()
+            self.adjustSize()
+            g = win.frameGeometry()
+            self.move(g.center() - self.rect().center())
+        try:
+            self.exec()
+        finally:
+            if dim is not None:
+                dim.deleteLater()
+        return self.key
+
+
+def ask(parent, title, text, buttons, icon="flag", color=0, number=None):
+    """Show an Alert; returns the key of the pressed button (None when closed with Esc)."""
+    return Alert(parent, title, text, buttons, icon, color, number).exec_key()
 
 
 def setting_row(title, hint, control):

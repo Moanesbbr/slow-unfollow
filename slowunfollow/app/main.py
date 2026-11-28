@@ -12,26 +12,35 @@ or you press "Stop the cleanup".
 from __future__ import annotations
 
 import os
+import time
 import socket
 import sys
 
 from PySide6 import QtCore, QtGui, QtWidgets
 from PySide6.QtCore import Qt
 
-from .. import __version__, crashlog, store
+from .. import __version__, crashlog, store, workflow
 from . import procs
 from .context import Context
-from .onboarding import Onboarding
-from .pages import (ActivityPage, ChangesPage, CleanupPage, HomePage, InsightsPage, RequestsPage, SafePage,
-                    SettingsPage, status_of)
-from . import theme
+from .home import HomePage
+from .memories_page import MemoriesPage
+from .messages_page import MessagesPage
+from .pages import SettingsPage, status_of
+from .people import PeoplePage
+from .requests import RequestsPage
+from .security import SecurityPage
+from .setup import Setup
+from . import theme, winframe
 from .theme import TONES
 from .widgets import button, label
+from .years import YearsPage
 
-GUI_PORT = 47714                     # one app window per PC; a second start just shows the first
-NAV = [("home", "Home"), ("insights", "Insights"), ("cleanup", "Cleanup"), ("requests", "Requests"),
-       ("changes", "Changes"), ("safe", "Safe list"), ("activity", "Activity"), ("settings", "Settings")]
-LIVE = {"home", "activity"}
+# one app window per PC; a second start just shows the first. SLOWUNFOLLOW_GUI_PORT: a test copy next
+# to the real app (its own data folder). The engine's lock stays shared: still one action stream per PC.
+GUI_PORT = int(store.env("GUI_PORT") or 47714)
+NAV = [("home", "Home"), ("people", "People"), ("requests", "Requests"), ("years", "Year by year"),
+       ("messages", "Messages"), ("memories", "Memories"), ("security", "Security"), ("settings", "Settings")]
+LIVE = {"home"}
 SIDE_WIDE, SIDE_NARROW = 224, 68
 
 
@@ -105,7 +114,8 @@ class Window(QtWidgets.QWidget):
         head.setSpacing(10)
         self.logo = QtWidgets.QLabel()
         self.logo.setPixmap(logo_pixmap(34))
-        self.brand = label("SlowUnfollow", "brand")
+        self.brand = label("", "brand")
+        self._brand_text()
         head.addWidget(self.logo)
         head.addWidget(self.brand)
         head.addStretch(1)
@@ -153,11 +163,12 @@ class Window(QtWidgets.QWidget):
         self.timer.start(3000)
         self.downloads_timer = QtCore.QTimer(self)
         self.downloads_timer.timeout.connect(self.check_downloads)
-        self.downloads_timer.start(10 * 60 * 1000)
+        self.downloads_timer.start(2 * 60 * 1000)              # a directory listing: costs nothing
+        QtCore.QTimer.singleShot(20 * 1000, self.check_downloads)
         self.offered = set()
 
-    PAGE_CLASSES = {"home": HomePage, "insights": InsightsPage, "cleanup": CleanupPage, "requests": RequestsPage,
-                    "changes": ChangesPage, "safe": SafePage, "activity": ActivityPage}
+    PAGE_CLASSES = {"home": HomePage, "people": PeoplePage, "requests": RequestsPage, "years": YearsPage,
+                    "security": SecurityPage, "memories": MemoriesPage, "messages": MessagesPage}
     RELEASE_AFTER_MS = 10 * 60 * 1000              # pages freed this long after the window went to the tray
 
     def build_pages(self):
@@ -185,6 +196,8 @@ class Window(QtWidgets.QWidget):
 
     def release_pages(self):
         for p in list(self.pages.values()):
+            if hasattr(p, "release"):
+                p.release()
             self.stack.removeWidget(p)
             p.deleteLater()
         self.pages = {}
@@ -214,19 +227,46 @@ class Window(QtWidgets.QWidget):
         """Wide sidebar with labels, or a narrow rail of icons (labels move to tooltips)."""
         self.narrow = not self.narrow
         self.side.setFixedWidth(SIDE_NARROW if self.narrow else SIDE_WIDE)
+        pad = (SIDE_NARROW - 34) // 2                # logo, icons and button share one center line
+        self.side.layout().setContentsMargins(pad if self.narrow else 14, 18, pad if self.narrow else 14, 14)
+        if self.narrow:                              # an icon grid centers each icon in its cell
+            self.nav.setViewMode(QtWidgets.QListView.IconMode)
+            self.nav.setFlow(QtWidgets.QListView.TopToBottom)
+            self.nav.setMovement(QtWidgets.QListView.Static)
+            self.nav.setWrapping(False)
+            self.nav.setGridSize(QtCore.QSize(SIDE_NARROW - 2 * pad, 44))
+            self.collapse_b.setFixedWidth(SIDE_NARROW - 2 * pad)
+        else:
+            self.nav.setViewMode(QtWidgets.QListView.ListMode)
+            self.nav.setGridSize(QtCore.QSize())
+            self.collapse_b.setMinimumWidth(0)
+            self.collapse_b.setMaximumWidth(16777215)
+        self.nav.setProperty("narrow", "true" if self.narrow else "false")
+        self.nav.style().unpolish(self.nav)
+        self.nav.style().polish(self.nav)
         for i, (_, text) in enumerate(NAV):
-            self.nav.item(i).setText("" if self.narrow else text)
+            it = self.nav.item(i)
+            it.setText("" if self.narrow else text)
+            # in the icon grid each item must fill its cell, or Qt left-aligns a narrower one
+            it.setSizeHint(QtCore.QSize(SIDE_NARROW - 2 * pad, 44) if self.narrow else QtCore.QSize())
         for w in (self.brand, self.side_card, self.version):
             w.setVisible(not self.narrow)
         self.collapse_b.setToolTip("Expand the sidebar" if self.narrow else "Collapse the sidebar")
         self._side_icons()
 
+    def _brand_text(self):
+        """The wordmark: "slow" light, "unfollow" bold, lower case."""
+        self.brand.setText(f"<span style='font-weight:400; color:{theme.P['muted']}'>slow</span>"
+                           f"<span style='font-weight:700'>unfollow</span>")
+
     def apply_theme(self, mode):
-        """Switch dark/light everywhere: stylesheet, icons, and every custom-painted widget."""
+        """Switch dark/light everywhere: stylesheet, icons, title bar, and every custom-painted widget."""
         theme.set_mode(mode)
         app = QtWidgets.QApplication.instance()
         if app:
             app.setStyleSheet(theme.qss())
+        self._brand_text()
+        winframe.style(self)
         self._side_icons()
         for w in self.findChildren(QtWidgets.QWidget):
             w.update()
@@ -236,7 +276,7 @@ class Window(QtWidgets.QWidget):
         if self.onboarding:
             self.stack.removeWidget(self.onboarding)
             self.onboarding.deleteLater()
-        self.onboarding = Onboarding(self.ctx, first_run=first_run)
+        self.onboarding = Setup(self.ctx, mode="first" if first_run else "import")
         self.onboarding.finished.connect(self.onboarding_done)
         self.stack.addWidget(self.onboarding)
         self.stack.setCurrentWidget(self.onboarding)
@@ -251,7 +291,7 @@ class Window(QtWidgets.QWidget):
         self.ctx.reload()
         self.build_pages()
         if self.ctx.snap:
-            self.go("cleanup")
+            self.go("home")
 
     def account_changed(self, deleted=False):
         if deleted:
@@ -272,6 +312,15 @@ class Window(QtWidgets.QWidget):
             self.nav.setCurrentRow(keys.index(key))
             if focus and key == "settings":
                 self.page("settings").refresh(focus)
+            elif focus and key == "messages":
+                self.page("messages").open_handle(focus)
+            elif focus and key == "people":
+                self.page("people").list.select(focus)
+            elif focus == "cancel_all" and key == "requests":
+                page = self.page("requests")
+                page.set_view("sent")
+                page.quick_sent(0)
+                page.cancel_shown()
 
     def _show(self, row):
         if row < 0 or not getattr(self, "ready", False) or not self.isVisible():
@@ -307,17 +356,42 @@ class Window(QtWidgets.QWidget):
             app.tray.setToolTip(f"SlowUnfollow: {head}. {detail}")
 
     def check_downloads(self):
-        """A new export in Downloads: offer to import it (once per file)."""
-        if not self.ctx.account:
+        """Every 2 minutes: a newer download of this account in Downloads is imported by itself and the
+        lists are brought up to date (fresh.py / refresh.py); otherwise, once the lists are older than
+        the reminder setting, say so once in the tray."""
+        if not self.ctx.account or not self.ctx.snap or self.onboarding is not None:
             return
-        for path, owner, date in self.ctx.exports_in_downloads():
-            if path in self.offered:
-                continue
-            self.offered.add(path)
-            app = QtWidgets.QApplication.instance()
-            if getattr(app, "tray", None):
-                app.tray.showMessage("SlowUnfollow", f"New export of @{owner} ({date}) in Downloads. Open SlowUnfollow → "
-                                     "Changes to import it and see what changed.")
+        from . import fresh
+        from .. import refresh
+        app = QtWidgets.QApplication.instance()
+        tray = getattr(app, "tray", None)
+        found = [(d, p) for d, p in fresh.newer_downloads(self.ctx) if d not in self.offered]
+        if found:
+            date, paths = found[-1]
+            self.offered.add(date)
+            try:
+                rep, msg = fresh.import_new(self.ctx, paths)
+            except Exception as e:                   # a half-downloaded or broken zip: say so, try again later
+                rep, msg = None, f"Couldn't read the new download yet: {e}"
+                self.offered.discard(date)
+            if tray:
+                tray.showMessage("SlowUnfollow", msg)
+            if rep is not None:
+                self.refresh_pages()
+            return
+        st = fresh.state(self.ctx.account)
+        if tray and refresh.reminder_due(self.ctx.account, self.ctx.snap, time.time(), st.get("last_reminded", 0)):
+            fresh.save_state(self.ctx.account, last_reminded=time.time())
+            tray.showMessage("SlowUnfollow", f"Your lists are {self.ctx.days_since_export()} days old. Home → "
+                             "Get fresh lists takes about 2 minutes, and keeps the cleanup accurate.")
+
+    def refresh_pages(self):
+        """After new data: every page that's built shows it."""
+        for key, p in list(self.pages.items()):
+            try:
+                p.refresh()
+            except Exception:                       # a page must never take the app down
+                crashlog.log_handled("app", f"refreshing the {key} page failed")
 
     def closeEvent(self, e):
         app = QtWidgets.QApplication.instance()
@@ -330,6 +404,8 @@ class Window(QtWidgets.QWidget):
 
     def showEvent(self, e):
         super().showEvent(e)
+        if not getattr(self, "_framed", False):     # the title bar in the app's colours, once it exists
+            self._framed = winframe.style(self) or True
         if getattr(self, "ready", False):           # build the current page now that it can be seen
             self._show(self.nav.currentRow())
 
@@ -396,6 +472,7 @@ def run(account=None, hidden=False):
         tray.show()
         app.tray = tray
     procs.migrate_startup()
+    _start_with_windows_by_default(ctx)
     _keep_engine_alive(win)
     if not hidden:
         win.bring_up()
@@ -419,10 +496,33 @@ def _resume(ctx):
             os.remove(p)
 
 
+def _start_with_windows_by_default(ctx):
+    """Start with Windows is on by default: turned on once, the first time the app runs with an
+    account set up. Turning it off in Settings is remembered."""
+    if not ctx.account or ctx.app_settings().get("startup_default_done"):
+        return
+    try:
+        if not procs.startup_installed():
+            procs.install_startup()
+    except OSError:
+        return
+    ctx.set_app_setting("startup_default_done", True)
+
+
 def _keep_engine_alive(win):
     """If a cleanup was started and the engine isn't running (e.g. after a reboot), start it again."""
     def check():
         ctx = win.ctx
+        if ctx.account and ctx.snap:
+            try:
+                workflow.normalize(ctx.account, ctx.snap)          # older lists mixed both workflows
+                nxt = workflow.switch_if_finished(ctx.account, ctx.snap)
+            except (OSError, ValueError):
+                nxt = None
+            app = QtWidgets.QApplication.instance()
+            if nxt and getattr(app, "tray", None):
+                app.tray.showMessage("SlowUnfollow", "The cleanup is done: now the requests run." if
+                                     nxt == workflow.REQUESTS else "The requests are done: now the cleanup runs.")
         if ctx.account and ctx.queue() and ctx.cfg and ctx.cfg.get("accepted_risk") \
                 and not os.path.exists(store.file_in(ctx.account, "STOP")) and not procs.engine_running():
             st = ctx.state()

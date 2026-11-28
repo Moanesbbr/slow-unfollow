@@ -22,6 +22,8 @@ from datetime import datetime
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+from isolate import set_home  # noqa: E402
+
 from fake_instagram import Clock, FakeInstagram  # noqa: E402
 
 from slowunfollow import config, engine, rules, store  # noqa: E402
@@ -41,7 +43,7 @@ BUDGET_CHROME_HOURS_PER_DAY = 6      # measured 4.5 h (was 8.3 h before Chrome c
 class Big(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        os.environ["SLOWUNFOLLOW_HOME"] = self.tmp.name
+        set_home(self, self.tmp.name)
         os.environ["SLOWUNFOLLOW_NO_FSYNC"] = "1"
         self.snap = preview.demo_snapshot(random.Random(3), n_followers=3700, n_following=1225, n_mutual=376)
         store.save_snapshot(self.snap)
@@ -56,7 +58,6 @@ class Big(unittest.TestCase):
         self.ig = FakeInstagram(self.me, self.snap.followers, self.snap.following, clock=self.clock)
 
     def tearDown(self):
-        os.environ.pop("SLOWUNFOLLOW_HOME", None)
         self.tmp.cleanup()
 
     def engine(self, seed=1):
@@ -170,7 +171,9 @@ class AppFootprint(Big):
         self.run_like_the_loop(eng, 3 * 3600)
         eng.st.save(force_queue=True)
         store.write_json(store.file_in(self.me, "login.json"), {"state": "ok", "user": self.me, "at": self.clock()})
-        procs.running_for = lambda a: True
+        from unittest import mock
+        self.addCleanup(mock.patch.stopall)
+        mock.patch.object(procs, "running_for", return_value=True).start()
         ctx = Context(self.me)
         pages.status_of(ctx)                              # first read parses the files
         parsed = {"n": 0}

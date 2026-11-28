@@ -41,8 +41,13 @@ ICONS = {
     "home": "", "insights": "", "cleanup": "", "requests": "", "changes": "",
     "safe": "", "activity": "", "settings": "", "people": "", "person": "",
     "heart": "", "clock": "", "calendar": "", "check": "", "send": "",
-    "chevron_left": "", "chevron_right": "", "hourglass": "", "sync": "",
-    "flag": "", "shield": "",
+    "chevron_left": "", "chevron_right": "", "chevron_down": "", "hourglass": "", "sync": "",
+    "flag": "", "shield": "", "search": "", "star": "", "star_fill": "",
+    "download": "", "lock": "", "play": "", "pause": "", "folder": "",
+    "turtle": "", "remove_person": "", "eye": "",
+    "years": "", "security": "", "memories": "", "share": "", "video": "",
+    "warn": "", "info": "", "messages": "", "close": "", "volume": "",
+    "mute": "", "link": "", "mic": "", "phone": "", "sort": "",
 }
 
 
@@ -87,7 +92,7 @@ QFrame#sideCard {{ background: {p['card']}; border: 1px solid {p['line']}; borde
 QFrame#sep {{ background: {p['line']}; border: none; max-height: 1px; min-height: 1px; }}
 QFrame#drop {{ background: {p['field']}; border: 2px dashed {p['line2']}; border-radius: 16px; }}
 QFrame#drop[hot="true"] {{ border-color: {p['accent']}; background: {p['accent_soft']}; }}
-QLabel#brand {{ font-size: 17px; font-weight: 700; }}
+QLabel#brand {{ font-size: 19px; }}
 QLabel#h1 {{ font-size: 28px; font-weight: 700; }}
 QLabel#h2 {{ font-size: 17px; font-weight: 600; }}
 QLabel#muted, QLabel#tileSub {{ color: {p['muted']}; }}
@@ -111,6 +116,7 @@ QListWidget#nav::item {{ padding: 9px 10px; border-radius: 10px; color: {p['mute
     border: 1px solid transparent; }}
 QListWidget#nav::item:selected {{ background: {p['accent_soft']}; color: {p['text']}; border: 1px solid {p['line2']}; }}
 QListWidget#nav::item:hover:!selected {{ background: {p['hover']}; color: {p['text']}; }}
+QListWidget#nav[narrow="true"]::item {{ padding: 8px 0; margin: 2px 0; }}
 QPushButton {{ background: {p['field']}; color: {p['text']}; border: 1px solid {p['line2']}; border-radius: 8px;
     padding: 8px 16px; }}
 QPushButton:hover {{ background: {p['hover']}; border-color: {p['faint']}; }}
@@ -126,10 +132,45 @@ QPushButton#link {{ background: transparent; border: none; color: {p['accent']};
 QPushButton#link:hover {{ color: {p['accent_hover']}; }}
 QPushButton#icon {{ background: transparent; border: none; padding: 6px; border-radius: 8px; }}
 QPushButton#icon:hover {{ background: {p['hover']}; }}
-QPushButton#seg {{ background: transparent; border: none; border-radius: 7px; padding: 6px 14px; color: {p['muted']}; }}
+QPushButton#seg {{ background: transparent; border: none; border-radius: 7px; padding: 6px 14px; color: {p['muted']};
+    font-weight: 600; }}
 QPushButton#seg:hover {{ color: {p['text']}; }}
-QPushButton#seg:checked {{ background: {p['card']}; color: {p['text']}; border: 1px solid {p['line2']}; font-weight: 600; }}
+QPushButton#seg:checked {{ background: {p['card']}; color: {p['text']}; border: 1px solid {p['line2']}; }}
 QFrame#segBar {{ background: {p['field']}; border: 1px solid {p['line']}; border-radius: 10px; }}
+QPushButton#chip {{ background: transparent; border: 1px solid {p['line2']}; border-radius: 12px; padding: 4px 12px;
+    color: {p['muted']}; font-weight: 600; }}
+QPushButton#chip:hover {{ color: {p['text']}; border-color: {p['faint']}; }}
+QPushButton#chip:checked {{ background: {p['accent_soft']}; color: {p['text']}; border-color: {p['accent']}; }}
+QLineEdit#search {{ background: {p['card']}; border: 1px solid {p['line2']}; border-radius: 12px; padding: 9px 10px;
+    font-size: 13px; }}
+QLineEdit#search:focus {{ border-color: {p['accent']}; }}
+QListView#people {{ background: transparent; border: none; outline: 0; }}
+QFrame#choice {{ background: {p['card']}; border: 1px solid {p['line2']}; border-radius: 16px; }}
+QFrame#choice:hover {{ border-color: {p['faint']}; }}
+QFrame#choice[selected="true"] {{ background: {p['accent_soft']}; border: 2px solid {p['accent']}; }}
+QLabel#big {{ font-size: 34px; font-weight: 700; }}
+QLabel#choiceNumber {{ font-size: 26px; font-weight: 700; color: {p['accent']}; }}
+QLabel#stepOn {{ color: {p['text']}; font-weight: 700; }}
+QLabel#stepOff {{ color: {p['faint']}; font-weight: 600; }}
+QFrame#alert {{ background: {p['card']}; border: 1px solid {p['line2']}; border-radius: 20px; }}
+QWidget#dim {{ background: rgba(0, 0, 0, 120); }}
+QWidget#panel {{ background: {p['card']}; border: 1px solid {p['line']}; border-radius: 16px; }}
+QPushButton#sectionHead {{ background: transparent; border: none; padding: 4px 0; text-align: left; color: {p['muted']};
+    font-size: 11px; font-weight: 700; letter-spacing: 1px; }}
+QPushButton#sectionHead:hover {{ color: {p['text']}; }}
+QFrame#option {{ background: {p['field']}; border: 1px solid {p['line']}; border-radius: 12px; }}
+QFrame#option:hover {{ border-color: {p['faint']}; }}
+QFrame#option[selected="true"] {{ background: {p['accent_soft']}; border: 2px solid {p['accent']}; }}
+QLabel#optionCount {{ color: {p['accent']}; font-weight: 700; font-size: 12px; }}
+QLabel#beta {{ color: {p['tones']['amber']}; border: 1px solid {p['tones']['amber']}; border-radius: 6px; padding: 0 6px;
+    font-size: 10px; font-weight: 700; }}
+QWidget#actionBar {{ background: {p['card']}; border: 1px solid {p['line']}; border-radius: 14px; }}
+QCalendarWidget QWidget {{ alternate-background-color: {p['field']}; }}
+QCalendarWidget QAbstractItemView {{ background: {p['card']}; selection-background-color: {p['accent']};
+    selection-color: {p['on_accent']}; }}
+QCalendarWidget QToolButton {{ background: transparent; color: {p['text']}; padding: 4px 8px; border-radius: 6px; }}
+QCalendarWidget QToolButton:hover {{ background: {p['hover']}; }}
+QCalendarWidget #qt_calendar_navigationbar {{ background: {p['card']}; }}
 QLineEdit, QPlainTextEdit, QSpinBox, QTimeEdit, QComboBox, QDateEdit {{
     background: {p['field']}; border: 1px solid {p['line2']}; border-radius: 8px; padding: 6px 8px;
     selection-background-color: {p['accent']}; selection-color: {p['on_accent']}; }}
@@ -175,6 +216,26 @@ QMenu::item:selected {{ background: {p['select']}; }}
 QToolTip {{ background: {p['card']}; color: {p['text']}; border: 1px solid {p['line2']}; padding: 6px; border-radius: 6px; }}
 QProgressBar {{ background: {p['line']}; border: none; border-radius: 3px; max-height: 6px; }}
 QProgressBar::chunk {{ background: {p['accent']}; border-radius: 3px; }}
+QSlider::groove:horizontal {{ height: 4px; background: {p['line2']}; border-radius: 2px; }}
+QSlider::sub-page:horizontal {{ background: {p['accent']}; border-radius: 2px; }}
+QSlider::handle:horizontal {{ background: {p['text']}; width: 12px; height: 12px; margin: -4px 0; border-radius: 6px; }}
+QWidget#lightbox QLabel {{ color: #f4f4f6; }}
+QWidget#lightbox QLabel#lbMuted {{ color: #a8acb6; font-size: 12px; }}
+QWidget#lightbox QSlider::groove:horizontal {{ background: rgba(255,255,255,0.22); }}
+QWidget#lightbox QSlider::handle:horizontal {{ background: #ffffff; }}
+QPushButton#lbButton {{ background: rgba(255,255,255,0.12); color: #ffffff; border: none; border-radius: 18px;
+    padding: 8px 16px; font-weight: 600; }}
+QPushButton#lbButton:hover {{ background: rgba(255,255,255,0.22); }}
+QPushButton#lbRound {{ background: rgba(255,255,255,0.10); color: #ffffff; border: none; border-radius: 22px;
+    min-width: 44px; max-width: 44px; min-height: 44px; max-height: 44px; font-size: 22px;
+    padding: 0; }}
+QPushButton#lbRound:hover {{ background: rgba(255,255,255,0.24); }}
+QPushButton#lbRound:disabled {{ background: transparent; color: rgba(255,255,255,0.15); }}
+QLabel#bannerTitle {{ font-size: 15px; font-weight: 600; }}
+QLabel#stepNum {{ background: {p['accent_soft']}; color: {p['accent']}; border-radius: 14px; font-weight: 700; }}
+QListView#grid {{ background: transparent; border: none; outline: 0; }}
+QListView#chat {{ background: {p['bg']}; border: none; outline: 0; }}
+QListView#convos {{ background: transparent; border: none; outline: 0; }}
 """
 
 
@@ -213,6 +274,19 @@ def glyph_pixmap(name, color, size=20, ratio=2.0):
         p.setPen(QtGui.QColor(color))
         p.drawText(QtCore.QRectF(0, 0, size, size), Qt.AlignCenter, ICONS[name])
         p.end()
+    return pm
+
+
+_glyph_cache = {}
+
+
+def glyph_cached(name, color, size=20):
+    """glyph_pixmap, made once per (icon, colour, size): list delegates paint the same icon on
+    thousands of rows and must not render the icon font each time. Don't draw into the result."""
+    key = (name, color, size)
+    pm = _glyph_cache.get(key)
+    if pm is None:
+        pm = _glyph_cache[key] = glyph_pixmap(name, color, size)
     return pm
 
 

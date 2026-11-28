@@ -24,6 +24,32 @@ from .store import read_json, write_json
 
 QUEUE_EVERY = 600                          # seconds between work-queue writes while it changes
 
+NUMBER = (int, float)
+# what the engine and the pacer rely on; a file where any of these has another type is treated as
+# damaged (backup, else "lost": wait 24 h), never half-used
+SHAPES = {"actions": list, "window": (dict, type(None)), "total": dict, "hour": dict, "queue": list,
+          "last_done": dict, "redo": list, "mutual_sample": list, "day_jitter": (dict, type(None)),
+          "hour_cap": dict, "pending": (dict, type(None)), "paused_until": NUMBER, "slow_until": NUMBER,
+          "next_action_at": NUMBER, "alive_at": (int, float, type(None)), "since_break": NUMBER,
+          "break_after": NUMBER, "actions_since_sanity": NUMBER}
+# only types the code would crash on are refused: a state that works today must keep working
+
+
+def sane(d):
+    """True when the counters in a state file have the types the engine expects."""
+    if not isinstance(d, dict):
+        return False
+    for k, t in SHAPES.items():
+        if k in d and not isinstance(d[k], t):
+            return False
+    if not all(isinstance(a, NUMBER) for a in d.get("actions") or []):
+        return False
+    for k in ("window", "hour"):
+        w = d.get(k)
+        if isinstance(w, dict) and not (isinstance(w.get("start"), NUMBER) and isinstance(w.get("stats", {}), dict)):
+            return False
+    return True
+
 
 class State(dict):
     def __init__(self, path, clock=time.time, queue_path=None):
@@ -43,7 +69,7 @@ class State(dict):
                 continue
             found = True
             d = read_json(p)
-            if isinstance(d, dict):
+            if sane(d):
                 self.update(d)
                 if p == self.bak:
                     self.recovered = "backup"
@@ -55,7 +81,7 @@ class State(dict):
         if queue_path and not from_old_format:
             q = read_json(queue_path)
             if isinstance(q, list):
-                self["queue"] = q
+                self["queue"] = [i for i in q if isinstance(i, dict) and i.get("u") and i.get("kind")]
         # a queue read from its own file is saved already; one from an old state.json is not
         self._queue_fp = None if from_old_format else self._fingerprint()
 

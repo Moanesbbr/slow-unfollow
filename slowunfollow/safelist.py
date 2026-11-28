@@ -15,6 +15,7 @@ import json
 import os
 
 from .snapshot import norm
+from .store import replace
 
 FEATURES = ("unfollow", "remove", "cancel_request", "requests_received")
 
@@ -85,7 +86,7 @@ class SafeList:
         tmp = path + ".tmp"
         with open(tmp, "w", encoding="utf-8") as fh:
             json.dump(d, fh, indent=1, ensure_ascii=False)
-        os.replace(tmp, path)
+        replace(tmp, path)               # tried again if a scanner holds the file
 
 
 def suggest(snapshot, text, limit=10, extra=()):

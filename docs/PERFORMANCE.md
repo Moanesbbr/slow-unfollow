@@ -45,6 +45,20 @@ that the right account is signed in and that Instagram is in English.
 | App pages built when first shown, freed 10 min after going to the tray, memory given back to Windows | 151 MB in the tray | **10 MB** |
 | The tray refresh re-reads only files that changed, every 15 s when hidden | parsed ~1.2 MB of JSON every 3 s | **0 files** while nothing changes |
 
+### Messages and Memories (measured on a real full download: 240,099 messages, 3,756 stories and posts)
+
+Only while those pages are open; nothing runs in the tray.
+
+| | |
+|---|---|
+| Open the biggest chat (66,772 messages) | **0.4 s** (the newest 1,000 are laid out; older ones load as you scroll up) |
+| Search every chat | **1.2–1.4 s**, in the background |
+| Memories: scrolling through all 3,756 | longest pause **11 ms** (thumbnails are made in a background thread; before: ~43 ms stalls while scrolling) |
+| RAM with Memories open | +45 MB (at most 150 thumbnails kept) |
+| RAM with the biggest chat open | +150 MB, while it's open |
+| Playing a video | +130 MB while playing (the video decoder) |
+| Back in the tray | pages freed and memory given back to Windows; **0 % CPU** |
+
 Not done on purpose: running Chrome without graphics acceleration or with fewer processes would
 save more memory but changes what Instagram sees of the browser. SlowUnfollow doesn't disguise
 itself, so Chrome runs as a normal Chrome.

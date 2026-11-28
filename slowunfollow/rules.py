@@ -14,6 +14,7 @@ import re
 import time
 from dataclasses import dataclass, field
 
+from .activity import last_engaged
 from .snapshot import day, norm
 
 PRESETS = {
@@ -42,6 +43,9 @@ DEFAULTS = {
     "keep_min_followers": 0,           # live check: keep accounts with at least this many followers
     "keep_famous_applies_to": ["unfollow", "remove"],
     "only_bot_like": False,            # only act on usernames that look generated
+    "only_years": [],                  # only follows that started in these years ('2016', '2017', ...)
+    "only_waves": False,               # only followers who came in a follow wave (a day with unusually many)
+    "keep_engaged_months": 0,          # keep people you liked, commented on or messaged in the last N months
     "order": "oldest",                 # 'oldest' | 'newest'
     "limit": 0,                        # 0 = no limit
 }
@@ -73,6 +77,12 @@ class Action:
         return {"u": self.username, "kind": self.kind, "since": self.since, "reason": self.reason,
                 "live": list(self.live_checks), "even_mutual": self.even_mutual, "tries": 0}
 
+    @classmethod
+    def from_item(cls, i):
+        """Back from the queue's form (to_item)."""
+        return cls(kind=i["kind"], username=i["u"], since=i.get("since", ""), reason=i.get("reason", ""),
+                   live_checks=list(i.get("live") or []), even_mutual=bool(i.get("even_mutual")))
+
 
 @dataclass
 class Plan:
@@ -99,12 +109,18 @@ def settings_with_defaults(settings=None):
     return s
 
 
-def build_plan(snap, settings=None, safelist=None, done=(), now=None) -> Plan:
+def build_plan(snap, settings=None, safelist=None, done=(), now=None, activity=None) -> Plan:
     """Decide every action. `done` = usernames already handled (never acted on twice)."""
     s = settings_with_defaults(settings)
     now = now or time.time()
     done = {norm(u) for u in done if norm(u)}
     kw = [k.lower() for k in s["keep_keywords"] if k]
+    years = {str(y) for y in s["only_years"] or []}
+    engaged_since = now - int(s["keep_engaged_months"]) * 30 * 86400 if s["keep_engaged_months"] and activity else 0
+    waves = set()
+    if s["only_waves"]:
+        from .stats import follow_bursts
+        waves = {b["day"] for b in follow_bursts(snap, top=100)}
     kept = {}
     actions = []
 
@@ -142,8 +158,14 @@ def build_plan(snap, settings=None, safelist=None, done=(), now=None) -> Plan:
             return keep("outside date range", u)
         if s["only_after"] and since and since < s["only_after"]:
             return keep("outside date range", u)
+        if engaged_since and last_engaged(activity, u) >= engaged_since:
+            return keep("you engage with them", u)
         if s["only_bot_like"] and not bot_like(u):
             return keep("doesn't look like a bot", u)
+        if years and since[:4] not in years:
+            return keep("outside the years you chose", u)
+        if s["only_waves"] and (kind != "remove" or since not in waves):
+            return keep("not from a follow wave", u)
         actions.append(Action(kind, u, since, reason, live(kind), even_mutual))
 
     mutual = snap.mutuals

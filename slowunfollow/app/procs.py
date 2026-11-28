@@ -42,8 +42,9 @@ def engine_running():
 
 
 def running_for(account):
-    """True when the engine runs and works for this account."""
-    return engine.running_account() in (account, "?")
+    """True when the engine runs and works for this account. An engine that doesn't say whose it is
+    runs from another data folder (a test copy): not ours."""
+    return engine.running_account() == account
 
 
 def start_engine(account):
@@ -54,6 +55,9 @@ def start_engine(account):
     other = engine.running_account()
     if other == account:
         return "running", "The cleanup is already running; it picks up the new list within a minute."
+    if other == "?":                                    # it runs from another data folder (a test copy)
+        return "other", ("A cleanup is already running on this PC, from another SlowUnfollow data folder. Only "
+                         "one runs at a time (one action stream per PC): stop that one first.")
     if other is not None:
         return "other", (f"The cleanup is running for @{other}, not @{account}. Only one account can run "
                          f"on this PC at a time: stop it first (Settings → Stop the cleanup).")
@@ -67,9 +71,9 @@ def start_engine(account):
 def stop_engine(account):
     """Ask the running engine to stop, whichever account it works for. False when none runs."""
     running = engine.running_account()
-    if running is None:
+    if running is None or running == "?":             # none, or another data folder's: not ours to stop
         return False
-    target = account if running == "?" else running
+    target = running
     open(store.file_in(target, "STOP"), "w").close()
     return True
 
@@ -91,6 +95,7 @@ def install_startup():
            f'sh.CurrentDirectory = "{ROOT}"\r\n'
            # style 1, not 0: a hidden start makes Windows swallow the window's first show later
            f'sh.Run """{python()}"" -m slowunfollow app --hidden", 1, False\r\n')
+    os.makedirs(os.path.dirname(startup_path()), exist_ok=True)     # missing on some redirected profiles
     with open(startup_path(), "w", encoding="mbcs") as fh:
         fh.write(vbs)
 

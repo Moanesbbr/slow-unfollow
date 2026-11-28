@@ -10,6 +10,8 @@ from contextlib import redirect_stdout
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+from isolate import set_home  # noqa: E402
+
 from fake_export import DAY, T0, lv, make, named  # noqa: E402
 
 from slowunfollow import compare, rules, stats, store  # noqa: E402
@@ -28,10 +30,9 @@ class Base(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.dir = self.tmp.name
-        os.environ["SLOWUNFOLLOW_HOME"] = os.path.join(self.dir, "home")
+        set_home(self, os.path.join(self.dir, "home"))
 
     def tearDown(self):
-        os.environ.pop("SLOWUNFOLLOW_HOME", None)
         self.tmp.cleanup()
 
     def export(self, date="2023-12-01", **kw):
@@ -122,6 +123,17 @@ class RulesTests(Base):
         self.assertEqual(self.kinds(cancel), {("cancel_request", "requested_fan"), ("cancel_request", "pending1")})
         with self.assertRaises(ValueError):
             self.plan(preset="nope")
+
+    def test_years_and_follow_waves(self):
+        p = self.plan(only_years=["2023"])
+        self.assertTrue(p.actions)
+        self.assertTrue(all(a.since.startswith("2023") for a in p.actions))
+        wave = {f"wave{i}": T0 + 3 * DAY + i for i in range(30)}
+        calm = {f"calm{i}": T0 + i * 9 * DAY for i in range(1, 10)}
+        snap = load(self.export(followers={**wave, **calm}, following={}))
+        p = rules.build_plan(snap, {"preset": "remove-fans", "only_waves": True}, now=T0 + 400 * DAY)
+        self.assertEqual({a.username for a in p.actions}, set(wave))
+        self.assertTrue(set(calm) <= set(p.kept["not from a follow wave"]))
 
     def test_done_is_never_repeated(self):
         p = rules.build_plan(load(self.export()), {}, None, done={"FAN1", "star"})

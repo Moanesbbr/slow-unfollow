@@ -38,6 +38,7 @@ from . import config, store
 from .notify import Notifier
 from .pace import DAY, HOUR, Pacer, Uptime, in_active_hours, seconds_until_active
 from .safelist import SafeList
+from .snapshot import norm
 from .state import State
 
 LOCK_PORT = 47713                 # one engine per PC (one Instagram action stream at a time)
@@ -84,6 +85,7 @@ def single_instance(port=LOCK_PORT):
         s.bind(("127.0.0.1", port))
         return s
     except OSError:
+        s.close()                       # taken: another engine runs (don't leave this socket behind)
         return None
 
 
@@ -238,21 +240,46 @@ class Engine:
         q = store.read_json(p, {}) or {}
         done = self.done_names()
         items = [i for i in q.get("items", []) if i.get("u") and i["u"] not in done]
+        # a new list keeps what the old one learned: accounts whose clicks failed before keep their try
+        # count and go to the end (starting with them could look like a silent block)
+        tried = {(i["u"], i["kind"]): i.get("tries", 0) for i in self.st.get("queue") or [] if i.get("tries")}
+        for i in items:
+            i["tries"] = max(i.get("tries", 0), tried.get((i["u"], i["kind"]), 0))
+        items.sort(key=lambda i: 1 if i.get("tries") else 0)          # stable: the order is otherwise kept
         self.st.update(queue=items, queue_mtime=mt, mutual_sample=q.get("mutual_sample", []),
-                       queue_snapshot=q.get("snapshot", ""), finished_notified=False)
+                       queue_snapshot=q.get("snapshot", ""), finished_notified=False,
+                       queue_dry_run=bool(self.cfg["dry_run"]))
         counts = {}
         for i in items:
             counts[i["kind"]] = counts.get(i["kind"], 0) + 1
         self.log("new queue: " + (", ".join(f"{v} {k}" for k, v in counts.items()) or "empty"))
         self.st.save(force_queue=True)
 
+    def restart_list_if_mode_changed(self):
+        """Test mode only looks people up: they leave the working list but never reach done.txt.
+        When Test mode is switched on or off, the app's list (queue.json) is read again, so the real
+        cleanup starts with everyone Test mode went through (and done.txt still rules out repeats)."""
+        dry = bool(self.cfg["dry_run"])
+        if self.st.get("queue_mtime") and self.st.get("queue_dry_run", dry) != dry:
+            self.log(f"Test mode switched {'on' if dry else 'off'}: the list starts again")
+            self.st["queue_mtime"] = None
+
     def next_item(self):
         safe = SafeList(self.f("safe_list.json"))
         done = self.done_names()
         q = self.st["queue"]
-        while q:
+        # the whole list, not only its head: a star counts at once, so "left" on Home never includes
+        # someone who will be skipped (sets, so a few thousand items cost well under a millisecond)
+        kept = {f: safe.all_for(f) for f in set(FEATURE.values())}
+        gone = [i for i in q if i["u"] in done or i["u"] in kept.get(FEATURE.get(i["kind"]), safe.global_)]
+        if gone:
+            for i in gone:
+                self.log(f"skip {i['u']} (safe list or already done)")
+            ids = {id(i) for i in gone}
+            q[:] = [i for i in q if id(i) not in ids]
+        while q:                                # the next one, checked exactly (names written oddly too)
             i = q[0]
-            if safe.protects(i["u"], FEATURE.get(i["kind"])) or i["u"] in done:
+            if safe.protects(i["u"], FEATURE.get(i["kind"])) or (norm(i["u"]) or "") in done:
                 self.log(f"skip {i['u']} (safe list or already done)")
                 q.pop(0)
                 continue
@@ -539,13 +566,19 @@ class Engine:
                 self.check_human_fixed()
             self.set_status(f"waiting for you: {self.st.get('needs_human') or 'ok'}")
             return 60
+        self.restart_list_if_mode_changed()
         self.load_queue_if_changed()
         item = self.next_item()
         if not item:
             if self.st.get("queue_mtime") and not self.st.get("finished_notified"):
                 self.st["finished_notified"] = True
                 self.st.save(force_queue=True)
-                self.notify.send("SlowUnfollow: all done", "The cleanup queue is empty.", "good")
+                if self.cfg["dry_run"]:
+                    self.notify.send("SlowUnfollow: Test mode finished",
+                                     "Everyone was looked up and nothing was clicked. Turn Test mode off "
+                                     "(Settings) to run the cleanup itself.", "good")
+                else:
+                    self.notify.send("SlowUnfollow: all done", "The cleanup queue is empty.", "good")
             self.set_status("nothing to do")
             self.idle_browser("nothing to do")
             return 600 if self.st.get("queue_mtime") else 60

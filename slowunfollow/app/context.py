@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 import time
 
-from .. import config, engine, store
+from .. import activity, config, engine, store
 from ..safelist import SafeList
 from ..snapshot import FILE_DATE_RE, load, looks_like_export, norm
 
@@ -17,6 +17,9 @@ class Context:
         self.prev = None
         self.cfg = None
         self.safe = None
+        self.activity = None
+        self.skipped_downloads = set()     # dates of newer downloads the user said "Later" to (this session)
+        self._done_log = (None, [])        # (done.txt path and mtime, its entries)
         accs = store.accounts()
         last = (store.read_json(os.path.join(store.home(), "app.json"), {}) or {}).get("account")
         account = account or (last if last in accs else (accs[0] if accs else None))
@@ -49,6 +52,7 @@ class Context:
         self.prev = store.load_snapshot_file(files[-2]) if len(files) > 1 else None
         self.cfg = config.load(a)
         self.safe = SafeList(store.safe_list_path(a))
+        self.activity = activity.load(a)                  # from a full download; None until there is one
 
     def save_cfg(self):
         config.save(self.account, self.cfg)
@@ -58,6 +62,18 @@ class Context:
 
     def done(self):
         return store.read_names(store.done_path(self.account)) if self.account else set()
+
+    def done_log(self):
+        """done.txt as [(username, pill, colour, when)] in the order done; read again only when it changed."""
+        from .people_data import read_done
+        p = store.done_path(self.account)
+        try:
+            key = (p, os.stat(p).st_mtime_ns)
+        except OSError:
+            return []
+        if key != self._done_log[0]:
+            self._done_log = (key, read_done(p))
+        return self._done_log[1]
 
     def state(self):
         """The engine's state (cached: files are parsed again only when they change). Read-only."""
@@ -85,7 +101,22 @@ class Context:
                           f"“Delete everything for this account” for @{other}.")
         store.save_snapshot(snap)
         self.set_account(snap.owner)
-        return snap, f"Imported @{snap.owner}, export of {snap.taken_at or 'unknown date'}."
+        msg = f"Imported @{snap.owner}, export of {snap.taken_at or 'unknown date'}."
+        if activity.has_activity(paths):                  # a full download: read the rest too (a few seconds)
+            self.read_activity(paths)
+            msg += " Your full download was read too: everything is unlocked."
+        return snap, msg
+
+    def read_activity(self, paths, progress=None):
+        """Read a full download's activity (likes, chats as counts, logins, media...) and keep it."""
+        act = activity.read(paths, progress)
+        activity.save(self.account, act)
+        self.activity = act
+        return act
+
+    def full_download_in_downloads(self):
+        """All parts of a full download of this account waiting in Downloads, or []."""
+        return activity.find_full_download(os.path.expanduser("~/Downloads"), self.account) if self.account else []
 
     def exports_in_downloads(self):
         """Export zips in ~/Downloads that aren't imported yet: [(path, owner, date)]."""

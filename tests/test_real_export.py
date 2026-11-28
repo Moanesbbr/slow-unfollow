@@ -22,11 +22,13 @@ import tempfile
 import time
 import unittest
 import zipfile
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from datetime import datetime
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+from isolate import set_home  # noqa: E402
 
 from slowunfollow import compare, config, engine, rules, stats, store  # noqa: E402
 from slowunfollow.safelist import SafeList, suggest  # noqa: E402
@@ -104,7 +106,7 @@ class RealExportTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()
-        os.environ["SLOWUNFOLLOW_HOME"] = cls.tmp.name
+        set_home(cls, cls.tmp.name)
         os.environ["SLOWUNFOLLOW_NO_FSYNC"] = "1"
         t = time.perf_counter()
         cls.snap = load(PATHS)
@@ -112,7 +114,6 @@ class RealExportTests(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
-        os.environ.pop("SLOWUNFOLLOW_HOME", None)
         cls.tmp.cleanup()
 
     # ---------------------------------------------------------------- reading
@@ -303,7 +304,7 @@ class RealExportTests(unittest.TestCase):
     def test_cli_import_report_plan_csv(self):
         buf = io.StringIO()
         from slowunfollow.__main__ import main
-        with redirect_stdout(buf):
+        with redirect_stdout(buf), redirect_stderr(buf):     # its notes name the zip, so the account: keep them out
             main(["import", *PATHS])
             main(["--account", self.snap.owner, "report", "--json"])
         csv_path = os.path.join(self.tmp.name, "plan.csv")
@@ -352,7 +353,7 @@ class RealEngineSimulation(unittest.TestCase):
         from fake_instagram import Clock, FakeInstagram
         from slowunfollow.notify import SilentNotifier
         self.tmp = tempfile.TemporaryDirectory()
-        os.environ["SLOWUNFOLLOW_HOME"] = self.tmp.name
+        set_home(self, self.tmp.name)
         os.environ["SLOWUNFOLLOW_NO_FSYNC"] = "1"
         self.snap = load(PATHS)
         self.me = self.snap.owner
@@ -365,7 +366,6 @@ class RealEngineSimulation(unittest.TestCase):
         self.SilentNotifier = SilentNotifier
 
     def tearDown(self):
-        os.environ.pop("SLOWUNFOLLOW_HOME", None)
         self.tmp.cleanup()
 
     def run_days(self, plan, days):
@@ -401,6 +401,103 @@ class RealEngineSimulation(unittest.TestCase):
         print(f"\n  [real plan] {len(plan.actions)} actions; {len(clicks)} done in 3 simulated days "
               f"(~{per_day:.0f}/day, worst hour {worst_hour}); {left} left -> about "
               f"{left / per_day:.0f} more days with the PC on. Simulation took {wall:.1f} s.")
+
+
+def _full_download():
+    if not PATHS:
+        return []
+    from slowunfollow import activity
+    m = FILE_DATE_RE.search(os.path.basename(PATHS[0]))
+    if not m:
+        return []
+    owner = norm(m.group(1))
+    return activity.find_full_download(os.path.dirname(PATHS[0]), owner)
+
+
+FULL = _full_download()
+
+
+@unittest.skipUnless(FULL, "no full download ('All information') of this account found")
+class RealFullDownloadTests(unittest.TestCase):
+    """The rest of a real full download: counts only, never names or text."""
+
+    @classmethod
+    def setUpClass(cls):
+        from slowunfollow import activity
+        t = time.perf_counter()
+        cls.act = activity.read(FULL)
+        cls.seconds = time.perf_counter() - t
+        cls.snap = load(FULL)
+
+    def test_reads_fast_and_finds_every_part(self):
+        self.assertLess(self.seconds, 20, f"took {self.seconds:.1f} s")
+        for key in ("engagement", "yearly", "security", "media", "chats", "profile"):
+            self.assertIn(key, self.act)
+        self.assertGreater(len(self.act["engagement"]), 0)
+        for kind, ts, uri, part in self.act["media"][:500]:
+            self.assertIsNotNone(part)
+            self.assertTrue(ts is None or ts > INSTAGRAM_LAUNCH)
+
+    def test_summary_is_small_and_holds_no_message_text(self):
+        raw = json.dumps(self.act)
+        self.assertLess(len(raw), 8_000_000, f"{len(raw):,} bytes")
+        self.assertNotIn('"content"', raw)
+        self.assertEqual(self.act["chats"]["messages"], sum(r[5] for r in self.act["threads"]))
+        self.assertLessEqual(sum(v[6] for v in self.act["engagement"].values()), self.act["chats"]["messages"])
+
+    def test_chats_open_and_search_fast(self):
+        """The biggest chat opens quickly and searching every chat takes seconds, not minutes."""
+        from slowunfollow import chats
+        ts = chats.threads(self.act)
+        if not ts:
+            self.skipTest("no chats in this download")
+        r = chats.Reader(self.act)
+        try:
+            t0 = time.perf_counter()
+            msgs = r.messages(ts[0])
+            open_s = time.perf_counter() - t0
+        finally:
+            r.close()
+        self.assertEqual(len(msgs), ts[0].n)
+        self.assertLess(open_s, 3, f"biggest chat ({len(msgs):,} messages) took {open_s:.1f} s")
+        self.assertTrue(any(m.me for m in msgs) and any(not m.me for m in msgs), "can't tell who sent what")
+        t0 = time.perf_counter()
+        found = chats.search_all(self.act, chats.make_filter("a"), limit=50)
+        search_s = time.perf_counter() - t0
+        self.assertLess(search_s, 30, f"search took {search_s:.1f} s")
+        print(f"\n  chats: biggest has {len(msgs):,} messages, opened in {open_s:.2f} s; "
+              f"search of {self.act['chats']['messages']:,} messages took {search_s:.1f} s ({len(found)} shown)")
+
+    def test_engagement_usernames_are_valid_and_counts_plausible(self):
+        bad = [u for u in self.act["engagement"] if not USERNAME_RE.match(u)]
+        self.assertLess(len(bad), len(self.act["engagement"]) * 0.02, f"{len(bad)} odd names")
+        for v in self.act["engagement"].values():
+            self.assertTrue(all(x >= 0 for x in v))
+
+    def test_media_can_be_read_from_the_zip(self):
+        from slowunfollow import memories
+        items = memories.items(self.act)
+        if not items:
+            self.skipTest("no media in this download")
+        src = memories.Source(self.act)
+        try:
+            for m in random.Random(1).sample(items, min(10, len(items))):
+                data = src.read(m)
+                self.assertTrue(data and len(data) > 100)
+        finally:
+            src.close()
+
+    def test_engaged_keep_and_checkup_run_on_real_data(self):
+        from slowunfollow import insights
+        base = rules.build_plan(self.snap, {"preset": "keep-mutuals"})
+        kept = rules.build_plan(self.snap, {"preset": "keep-mutuals", "keep_engaged_months": 6}, activity=self.act)
+        self.assertLessEqual(len(kept.actions), len(base.actions))
+        self.assertEqual(len(base.actions) - len(kept.actions), len(kept.kept.get("you engage with them", [])))
+        items = insights.checkup(self.act)
+        self.assertGreaterEqual(len(items), 4)
+        print(f"\n  full download: {len(self.act['engagement']):,} accounts you engaged with, "
+              f"{len(self.act['media']):,} media, {self.seconds:.1f} s; engaging keeps "
+              f"{len(base.actions) - len(kept.actions):,} of {len(base.actions):,}")
 
 
 if __name__ == "__main__":

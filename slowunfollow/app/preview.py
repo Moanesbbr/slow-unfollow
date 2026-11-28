@@ -71,6 +71,134 @@ def demo_snapshot(rng, owner="demo.account", taken=None, n_followers=1850, n_fol
     return snap
 
 
+def _png(w, h, rgb_a, rgb_b):
+    """A small gradient PNG (no Qt needed)."""
+    import struct
+    import zlib
+    rows = b"".join(bytes([0]) + bytes(int(a + (b - a) * (x + y) / (w + h)) for x in range(w)
+                                             for a, b in zip(rgb_a, rgb_b)) for y in range(h))
+
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xffffffff)
+    return (bytes([137]) + b"PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(rows, 6)) + chunk(b"IEND", b""))
+
+
+def demo_activity(home, acc, snap, rng):
+    """A made-up full download (gradient pictures, chats with made-up lines, likes), read by the real
+    reader; then made-up security and profile history on top."""
+    import json
+    import zipfile
+    from .. import activity
+    now = time.time()
+    zpath = os.path.join(home, f"instagram-{acc}-2026-11-24-demo.zip")
+    hues = [((139, 124, 246), (249, 168, 212)), ((96, 165, 250), (134, 239, 172)), ((251, 191, 36), (248, 113, 113)),
+            ((52, 211, 153), (96, 165, 250)), ((244, 114, 182), (253, 186, 116))]
+    today = datetime.now()
+    names = sorted(set(snap.followers) & set(snap.following))
+    friends = rng.sample(names, min(14, len(names)))
+    lines = ["are you coming tonight?", "haha yes", "send me the photo pls", "on my way", "that was so good",
+             "did you see this", "happy birthday!!", "miss you", "ok see you at 8", "lol", "thank you so much",
+             "where are you", "the concert was amazing", "let's go next week", "good morning"]
+    A = "your_instagram_activity/"
+    with zipfile.ZipFile(zpath, "w", zipfile.ZIP_STORED) as z:
+        stories, posts = [], []
+        for i in range(48):
+            if i < 4:                                 # some "on this day" memories
+                when = today.replace(year=today.year - 1 - i, hour=19)
+            else:
+                when = datetime(2016 + i % 10, rng.randint(1, 12), rng.randint(1, 28), rng.randint(8, 23))
+            kind = "story" if i % 3 else "post"
+            uri = f"media/{kind}s/{when:%Y%m}/demo_{i}.png"
+            a, b = hues[i % len(hues)]
+            z.writestr(uri, _png(96, 96 if kind == "post" else 160, a, b))
+            (stories if kind == "story" else posts).append({"uri": uri, "creation_timestamp": int(when.timestamp())})
+        z.writestr(A + "media/stories.json", json.dumps({"ig_stories": stories}))
+        z.writestr(A + "media/posts_1.json", json.dumps([{"media": posts}]))
+        likes = []
+        for u in rng.sample(names, min(120, len(names))):
+            for _ in range(int(rng.random() ** 3 * 60) + 1):
+                ts = int(now - rng.randint(1, 3300) * 86400)
+                likes.append({"timestamp": ts, "label_values": [{"title": "Owner", "dict": [{"dict": [
+                    {"label": "Username", "value": u}]}]}]})
+        z.writestr(A + "likes/liked_posts.json", json.dumps(likes))
+
+        def owned(u, ts, extra=()):
+            return {"timestamp": ts, "label_values": list(extra) + [{"title": "Owner", "dict": [{"dict": [
+                {"label": "Username", "value": u}]}]}]}
+        polls = [owned(u, int(now - rng.randint(1, 2500) * 86400))
+                 for u in rng.sample(names, min(40, len(names))) for _ in range(int(rng.random() ** 2 * 25) + 1)]
+        z.writestr(A + "story_interactions/polls.json", json.dumps(polls))
+        captions = ["Sunset at the lake", "Best pasta recipe ever", "Trip ideas for spring", "New studio tour",
+                    "How to train for a 10k", "Rainy day playlist", "Weekend market finds", "Coffee art"]
+        saved = [owned(u, int(now - rng.randint(1, 1500) * 86400),
+                       [{"label": "URL", "value": "https://www.instagram.com/p/demo/"},
+                        {"label": "Caption", "value": rng.choice(captions)}])
+                 for u in rng.sample(names, min(24, len(names)))]
+        z.writestr(A + "saved/saved_posts.json", json.dumps(saved))
+        ads = "ads_information/ads_and_topics/"
+
+        def log(n, days, extra=lambda i: []):
+            return [{"timestamp": int(now - rng.randint(0, days) * 86400), "label_values": extra(i)} for i in range(n)]
+        z.writestr(ads + "suggested_profiles_viewed.json", json.dumps(log(640, 300)))
+        z.writestr(ads + "posts_viewed.json", json.dumps(log(410, 7)))
+        z.writestr(ads + "videos_watched.json", json.dumps(log(380, 7)))
+        z.writestr(ads + "ads_viewed.json", json.dumps(log(96, 7, lambda i: [
+            {"label": "Username", "value": ["demo.shoes", "demo.travel.deals", "demo.coffee"][i % 3]}])))
+        z.writestr(ads + "posts_you're_not_interested_in.json", json.dumps(log(31, 600)))
+        z.writestr("logged_information/link_history/link_history.json", json.dumps(log(42, 120, lambda i: [
+            {"label": "Website link you visited", "value": ["https://www.example.com/a", "https://news.example.org/b",
+                                                           "https://shop.example.net/c"][i % 3]}])))
+        me = "Demo Account"
+        for k, u in enumerate(friends + ["group"]):
+            group = u == "group"
+            people = [me, "Kara", "Lumi", "Teo"] if group else [me, u.replace(".", " ").title()]
+            n = 40 if group else int(30 + rng.random() ** 2 * 600)
+            start = now - rng.randint(200, 2500) * 86400
+            msgs = []
+            t = start
+            for j in range(n):
+                t += rng.random() ** 4 * (now - start) / n * 4
+                sender = rng.choice(people)
+                m = {"sender_name": sender, "timestamp_ms": int(min(t, now - 3600) * 1000)}
+                if j % 37 == 5:
+                    m["photos"] = [{"uri": stories[j % len(stories)]["uri"]}]
+                elif j % 53 == 7:
+                    m["share"] = {"link": "https://example.com/a-demo-link"}
+                    m["content"] = "look at this"
+                else:
+                    m["content"] = rng.choice(lines)
+                if j % 11 == 0:
+                    m["reactions"] = [{"reaction": "\u2764", "actor": people[1]}]
+                msgs.append(m)
+            msgs.reverse()                                     # downloads list the newest first
+            folder = "friends" if group else u
+            z.writestr(f"{A}messages/inbox/{folder}_{1000 + k}/message_1.json",
+                       json.dumps({"participants": [{"name": p} for p in people], "title": "Friends" if group else
+                                   people[1], "messages": msgs}))
+    act = activity.read([zpath])
+    logins = []
+    devices = ["Instagram app · iPhone", "Browser · Windows PC", "Instagram app · Android (Pixel)", "Browser · Mac"]
+    for i in range(140):
+        ts = int(now - rng.randint(0, 3000) * 86400)
+        logins.append([ts, devices[min(3, int(rng.random() ** 2 * 4))], f"203.0.113.{rng.randint(1, 60)}", ""])
+    logins.append([int(now - 12 * 86400), "Browser · Linux", "198.51.100.7", ""])
+    logins.sort()
+    for k, base in (("story_likes", 800), ("comments", 60)):
+        act["yearly"][k] = {str(y): int(base * (0.6 + rng.random())) for y in range(2016, 2027)}
+    act["security"] = {"logins": logins, "logouts": 40, "password_changes": [int(now - 900 * 86400)],
+                       "two_factor": [], "contacts_synced": 412, "precise_location": 0,
+                       "advertisers": {"Advertisers that uploaded a customer list with your information": 1840,
+                                       "Advertisers whose store you visited": 12},
+                       "apps": [["Demo Photo Printer", int(now - 800 * 86400), int(now - 400 * 86400)]]}
+    act["profile"] = {"created": int(datetime(2015, 6, 2).timestamp()),
+                      "changes": [[int(datetime(2019, 3, 4).timestamp()), "Bio", "", ""],
+                                  [int(datetime(2021, 8, 9).timestamp()), "Username", "old.demo", acc],
+                                  [int(datetime(2024, 1, 15).timestamp()), "Name", "Demo", "Demo Account"]],
+                      "privacy": [[int(datetime(2020, 5, 1).timestamp()), "Private"]]}
+    activity.save(acc, act)
+
+
 def demo_account(home, rng):
     """A demo account with two exports, a running cleanup's state and an activity log."""
     os.environ["SLOWUNFOLLOW_HOME"] = home
@@ -96,9 +224,16 @@ def demo_account(home, rng):
     left = plan.actions[640:]
     engine.write_queue(acc, left, new.mutuals, new.taken_at)
     now = time.time()
-    for a in done:
-        store.append_line(store.done_path(acc), f"{a.username}   # done")
+    t = now - 640 * 95
+    for a in done:                                   # notes as the engine writes them: what and when
+        t += 95
+        verb = "removed follower" if a.kind == "remove" else "unfollowed"
+        store.append_line(store.done_path(acc), f"{a.username}   # {verb} {datetime.fromtimestamp(t):%Y-%m-%d %H:%M}")
     store.write_json(store.file_in(acc, "login.json"), {"state": "ok", "user": acc, "at": now})
+    demo_activity(home, acc, new, rng)
+    store.write_json(store.file_in(acc, "fresh.json"), {"report": {     # Home: "Lists updated" with newcomers
+        "date": new.taken_at, "at": now, "dropped": 9, "running": True, "new_followers": 23, "lost_followers": 6,
+        "headline": "", "offered": [a.to_item() for a in left[-14:]]}})
     by_hour = [0.05] * 7 + [0.6, 0.85, 0.9, 0.92, 0.9, 0.75, 0.8, 0.88, 0.9, 0.9, 0.85, 0.8, 0.82, 0.86, 0.7, 0.4, 0.1]
     st = {
         "queue": [a.to_item() for a in left], "queue_mtime": os.path.getmtime(store.file_in(acc, "queue.json")),
@@ -140,7 +275,35 @@ def render(out, modes=("dark", "light"), export=None, size=(1280, 820)):
     from . import procs, theme
     from .context import Context
     from .main import NAV, Window
+    from .setup import Setup
+    saved = (procs.running_for, procs.start_engine, Context.exports_in_downloads, Context.full_download_in_downloads)
     procs.running_for = lambda a: True                    # show the "running" look without an engine
+    procs.start_engine = lambda a: ("running", "")        # never start anything from a preview
+    # never show the real Downloads folder (it would put a real account in the screenshots)
+    Context.exports_in_downloads = lambda self: [(os.path.join(home, "demo.zip"), acc, "2026-11-24")]
+    Context.full_download_in_downloads = lambda self: []
+    try:
+        return _render(out, modes, acc, size, app_setup=(NAV, Window, Setup, Context, theme))
+    finally:                                              # put everything back (tests run in one process)
+        (procs.running_for, procs.start_engine, Context.exports_in_downloads,
+         Context.full_download_in_downloads) = saved
+        import shutil
+        shutil.rmtree(home, ignore_errors=True)           # the demo data folder isn't needed any more
+
+
+def _settle(app, page):
+    """Let pages that load in steps (Memories' thumbnails) finish before the picture."""
+    deadline = time.time() + 5
+    busy = getattr(page, "busy", None)
+    while busy and busy() and time.time() < deadline:
+        app.processEvents()
+        time.sleep(0.02)
+    app.processEvents()
+
+
+def _render(out, modes, acc, size, app_setup):
+    from PySide6 import QtWidgets
+    NAV, Window, Setup, Context, theme = app_setup
     app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
     app.setStyle("Fusion")
     os.makedirs(out, exist_ok=True)
@@ -154,12 +317,18 @@ def render(out, modes=("dark", "light"), export=None, size=(1280, 820)):
         win.tick()
         for i, (key, _) in enumerate(NAV):
             win.nav.setCurrentRow(i)
-            if key == "cleanup":
-                win.pages[key].preview()
             app.processEvents()
+            _settle(app, win.pages.get(key))
             path = os.path.join(out, f"{mode}-{i + 1:02d}-{key}.png")
             win.grab().save(path)
             written.append(path)
+        win.go("requests")                                # requests you received
+        win.page("requests").set_view("received")
+        app.processEvents()
+        path = os.path.join(out, f"{mode}-03b-requests-received.png")
+        win.grab().save(path)
+        written.append(path)
+        win.page("requests").set_view("sent")
         win.toggle_side()
         win.nav.setCurrentRow(0)
         app.processEvents()
@@ -168,9 +337,18 @@ def render(out, modes=("dark", "light"), export=None, size=(1280, 820)):
         written.append(path)
         win.hide()
         win.deleteLater()
+        setup = Setup(Context(acc))                       # the first-run screens
+        setup.resize(*size)
+        setup.show()
+        for n, name in enumerate(("welcome", "data", "goal", "keep", "signin", "ready"), 1):
+            setup.show_page(name)
+            app.processEvents()
+            path = os.path.join(out, f"{mode}-setup-{n}-{name}.png")
+            setup.grab().save(path)
+            written.append(path)
+        setup.hide()
+        setup.deleteLater()
     app.processEvents()
-    import shutil
-    shutil.rmtree(home, ignore_errors=True)               # the demo data folder isn't needed any more
     return written
 
 

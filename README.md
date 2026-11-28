@@ -25,17 +25,16 @@
 
 ## 💡 Introduction
 
-**SlowUnfollow** is a free, open-source (MIT) Windows app that shows who doesn't follow you back
-on Instagram and cleans up your account at a slow, human pace while you work. It reads Instagram's
-official data download to show what the Instagram app doesn't: ghost followers, who unfollowed you
-between downloads, follower history since your first follower, and old pending follow requests.
-You sign in on Instagram's own page inside the app, so it never sees your password, and nothing
-leaves your PC.
+**SlowUnfollow** is a free, open-source (MIT) Windows app for Instagram. It shows who doesn't
+follow you back and **every follow request you sent that is still waiting** (Instagram's app
+doesn't show you that list), then cleans up your account at a slow, human pace while you work.
+It reads Instagram's official data download, so it never needs your password, and nothing leaves
+your PC.
 
 <p align="center"><img src="assets/screenshots/dark-01-home.png" alt="SlowUnfollow home: a cleanup running at human pace" width="90%"></p>
 
 > [!NOTE]
-> **Early preview (0.1.0, not released yet).** Insights, Changes and the safe list work today.
+> **Early preview (0.1.0, not released yet).** Seeing your lists and sent requests works today.
 > The automatic cleanup passes its tests (including weeks of simulated runs), but hasn't finished
 > live runs on real accounts yet. If you try it: start with **Test mode** (Settings), which looks
 > everything up and clicks nothing.
@@ -52,16 +51,25 @@ leaves your PC.
 
 | | |
 |---|---|
-| 📊 **Insights** | Followers, following, mutuals, who doesn't follow you back, fans, your pending requests, followers gained per year, busy days (follow waves), Close Friends who don't follow you, username history |
-| 🧹 **Cleanup** | Presets: keep only mutuals · unfollow non-followers · remove fans · cancel my pending requests (plus "everyone" presets for a fresh start) |
-| 🛡️ **Keep filters** | Close Friends · favorites · followers you sent a request to · follows newer than N days · names containing … · verified accounts · accounts with N+ followers (checked live on their profile) |
-| 🎯 **Only filters** | Usernames that look like bots · date range · oldest or newest first · at most N |
-| 📨 **Requests** | Cancel follow requests you sent that were never accepted. Accept or decline requests you received (experimental) |
-| 🔁 **Changes** | Compare two downloads: who stopped following you, new followers, who stopped following you back, accepted requests, renamed accounts, people you removed who came back |
-| ⭐ **Safe list** | Never-touch list with autocomplete, tags, per-feature scope, one-click import of Close Friends / favorites / mutuals |
-| 🌗 **Dark & light** | A calm dashboard in both themes, a collapsible sidebar, everything readable at a glance |
+| 📨 **Requests, both ways** | Every follow request you **sent** that's still waiting, some for years (Instagram's app doesn't show this list), and the ones you **received**. Filter by how long they've waited, the year, who follows you, bot-like names, words; then cancel, accept or decline exactly what you see, slowly. Received: Beta |
+| 🧹 **Clean up, clearly** | Keep only mutuals · unfollow people who don't follow you back · remove followers you don't follow back, each with how many people it means. Every filter sits beside the list: keep Close Friends, recent follows, names with words, verified or big accounts; only bot-like names, followers from a *follow wave*, chosen years or a date range |
+| ⭐ **Keep anyone** | One star keeps a person for good, even in the middle of a cleanup. Mutuals and Close Friends are kept automatically |
+| 👀 **Everyone in one list** | Who goes and why, who stays and why, what's done, and who stopped following you since your last download. The list updates as you switch filters |
+| 🏠 **Calm at a glance** | Progress and days left, today against the daily limit, your numbers, recent actions in plain words ("Removed · 3 min ago") |
+| 🧭 **Set up in 4 steps** | Your data → your goal → who stays → sign in. It explains what will happen first and starts with Windows by default |
+| 💬 **Keep who you talk to** | With your full download: keep people you liked, commented on, messaged or answered a poll of in the last N months. Each row says how ("You: 3 messages, liked 14 posts · last Oct 2026") |
+| 📅 **Year by year** | New followers, likes, comments, messages, stories and posts per year; who you message most, whose posts you like and whose stories you answer most, year by year; **Lost touch**: people you used to message a lot and haven't in a year (keep them all in one click); saved as an image to share (names only if you choose) |
+| 💌 **Messages** | Every chat from your download, user by user: search a chat or every chat at once, filter by who sent it, photos, videos, links, voice notes or year; photos and videos open in the app. Read from the zip while you look, never copied |
+| 🖼️ **Memories** | Your own stories and posts, straight from the zip: year chips, stories / posts / reels, photos or videos, *On this day*, a full-window viewer with a video player, and save them all to a folder. Plus your **saved posts**, searchable |
+| 🔐 **Security check-up** | Two-factor, password age, new devices that signed in, synced phone contacts, advertisers with your info, connected apps, your profile history, and **what Instagram tracks**: suggested profiles you opened, posts and videos logged as seen, ads, links you opened. Each fix opens Instagram's own settings page |
+| 🌗 **Dark & light** | A modern dashboard in both themes, with a sidebar that folds to icons |
 
-You always see the full list first and tick who goes. Nothing happens until you press **Start**.
+Nothing happens until you press **Start**, and you see everyone first.
+
+The quick download (only "Followers and following", minutes to arrive) is all the cleanup needs.
+The last four features read Instagram's **full** download ("All available information", can take
+days and several GB); those pages show how to get it and unlock in a few seconds when it's in your
+Downloads folder.
 
 ### 🪶 Light on your PC
 
@@ -81,33 +89,50 @@ Details, method and the tests that keep it this way: **[docs/PERFORMANCE.md](doc
 
 <table>
   <tr>
-    <td><img src="assets/screenshots/dark-02-insights.png" alt="Insights"></td>
-    <td><img src="assets/screenshots/dark-03-cleanup.png" alt="Cleanup preview"></td>
+    <td><img src="assets/screenshots/dark-03-requests.png" alt="The follow requests you sent"></td>
+    <td><img src="assets/screenshots/dark-02-people.png" alt="Everyone in one list"></td>
   </tr>
   <tr>
-    <td align="center"><b>Insights</b>: what Instagram doesn't show you</td>
-    <td align="center"><b>Cleanup</b>: see and tick every account first</td>
+    <td align="center"><b>The requests you sent</b>: the list Instagram doesn't show you</td>
+    <td align="center"><b>People</b>: every choice beside the list, a star keeps anyone</td>
   </tr>
   <tr>
+    <td><img src="assets/screenshots/dark-setup-3-goal.png" alt="Pick a goal in the setup"></td>
     <td><img src="assets/screenshots/light-01-home.png" alt="Home in the light theme"></td>
-    <td><img src="assets/screenshots/light-08-settings.png" alt="Settings in the light theme"></td>
   </tr>
   <tr>
-    <td align="center"><b>Home</b>: progress, pace and the next accounts</td>
-    <td align="center"><b>Settings</b>: pace, active hours, test mode, theme</td>
+    <td align="center"><b>Setup</b>: pick a goal, see how many people</td>
+    <td align="center"><b>Home</b>: progress, today, your numbers, recent actions</td>
+  </tr>
+  <tr>
+    <td><img src="assets/screenshots/dark-04-years.png" alt="Year by year"></td>
+    <td><img src="assets/screenshots/dark-05-messages.png" alt="Your chats, user by user"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Year by year</b>: your Instagram from your own data</td>
+    <td align="center"><b>Messages</b>: every chat, with search and filters</td>
+  </tr>
+  <tr>
+    <td><img src="assets/screenshots/dark-06-memories.png" alt="Memories"></td>
+    <td><img src="assets/screenshots/dark-07-security.png" alt="Security check-up"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Memories</b>: your stories and posts, straight from the zip</td>
+    <td align="center"><b>Security</b>: a check-up with a link to fix each item</td>
   </tr>
 </table>
 
 <details>
-<summary>All pages, dark and light</summary>
+<summary>The 4-step setup, and every page in dark and light</summary>
 
-| Dark | Light |
+| | |
 |---|---|
-| ![](assets/screenshots/dark-04-requests.png) | ![](assets/screenshots/light-04-requests.png) |
-| ![](assets/screenshots/dark-05-changes.png) | ![](assets/screenshots/light-05-changes.png) |
-| ![](assets/screenshots/dark-06-safe.png) | ![](assets/screenshots/light-06-safe.png) |
-| ![](assets/screenshots/dark-07-activity.png) | ![](assets/screenshots/light-07-activity.png) |
-| ![](assets/screenshots/dark-00-home-narrow-sidebar.png) | ![](assets/screenshots/light-02-insights.png) |
+| ![](assets/screenshots/dark-setup-1-welcome.png) | ![](assets/screenshots/dark-setup-2-data.png) |
+| ![](assets/screenshots/dark-setup-4-keep.png) | ![](assets/screenshots/dark-setup-6-ready.png) |
+| ![](assets/screenshots/light-02-people.png) | ![](assets/screenshots/dark-03b-requests-received.png) |
+| ![](assets/screenshots/light-05-messages.png) | ![](assets/screenshots/light-04-years.png) |
+| ![](assets/screenshots/dark-08-settings.png) | ![](assets/screenshots/light-03-requests.png) |
+| ![](assets/screenshots/dark-00-home-narrow-sidebar.png) | ![](assets/screenshots/light-setup-3-goal.png) |
 
 The screenshots use made-up demo data (`python -m slowunfollow.app.preview`), never a real account.
 </details>
@@ -127,15 +152,17 @@ pip install -r requirements.txt
 pythonw -m slowunfollow app
 ```
 
-The app walks you through the rest:
+A 4-step setup walks you through it, in plain words:
 
-1. **Get your data from Instagram.** Only "Followers and following", JSON, all time: it usually
-   arrives within minutes. Step by step, with every menu name: **[docs/instructions.md](docs/instructions.md)**.
-2. **Drop the zip into the app.** It finds it in your Downloads folder by itself.
-3. **Look around.** Insights, who doesn't follow you back, your oldest followers.
-4. **Pick a cleanup, untick anyone you want to keep, press Start.**
-5. **Sign in on Instagram's own page** in the window the app opens. Then close the window: the
-   cleanup keeps going from the tray.
+1. **Your data.** Download your follower list from Instagram (only "Followers and following",
+   JSON, all time; it usually arrives within minutes). The app finds it in your Downloads folder.
+   Step by step: **[docs/instructions.md](docs/instructions.md)**.
+2. **Your goal.** Keep only mutuals, unfollow non-followers, or remove fans, with the number of
+   people for each. Optionally cancel your old follow requests too.
+3. **Who stays.** Star anyone you want to keep. Mutuals and Close Friends stay automatically.
+4. **Sign in** on Instagram's own page, in a window that opens in the middle of your screen.
+
+Then it works in the tray, starts with Windows, and you can forget it until it's done.
 
 ---
 
@@ -159,7 +186,7 @@ The app walks you through the rest:
   type how many before they're queued.
 - **It survives the PC switching off.** Each action is recorded before the click, so an action that
   was cut off still counts against the limits.
-- **Your safe list wins, always.** It is re-read before every single action, even mid-cleanup.
+- **Your keep list wins, always.** Every star is re-read before every single action, even mid-cleanup.
 
 ---
 
@@ -168,9 +195,9 @@ The app walks you through the rest:
 ```mermaid
 flowchart LR
     A["📦 Instagram's data download<br/>(zip, JSON)"] --> B["Snapshot<br/>followers · following · requests"]
-    B --> C["Insights &<br/>Changes"]
-    B --> D["Rules<br/>presets · filters · safe list"]
-    D --> E["Preview<br/>you tick who goes"]
+    B --> C["Home & People<br/>numbers · sent requests · who left"]
+    B --> D["Rules<br/>goal · keep list · options"]
+    D --> E["People<br/>you star who stays"]
     E --> F["Queue"]
     F --> G["Engine<br/>pace · limits · pauses"]
     G --> H["Chrome, its own profile<br/>live check → click → verify"]
@@ -198,8 +225,9 @@ Plainly, before you start:
 - **Removals and cancelled requests can't be undone.** `done.txt` in your data folder lists every
   account handled, so you can find people again by hand.
 - **Your download gets older while the cleanup runs.** Every action is re-checked live, so someone
-  who followed you back since is kept, but new followers aren't in the list until you import a
-  newer download.
+  who followed you back since is kept, but new followers aren't in the list until you get a newer
+  download. SlowUnfollow reminds you every 7 days (Settings) and updates by itself when the new zip
+  lands in Downloads.
 - **Using Instagram on your phone counts against the same daily limits.** On a busy day, pause the
   cleanup or pick the gentle pace.
 - **When Instagram changes its pages, the cleanup pauses** until an update fixes `browser.py`.
@@ -233,10 +261,11 @@ Everything stays in `%APPDATA%\SlowUnfollow\` on your PC:
 |---|---|
 | `<account>\snapshots\` | Your downloads, reduced to the lists (a few hundred KB each) |
 | `<account>\settings.json` | Your settings |
-| `<account>\safe_list.json` | Your safe list |
+| `<account>\safe_list.json` | Your keep list (everyone you starred) |
 | `<account>\done.txt` | Every account already handled, with what was done and when |
 | `<account>\queue.json` | What's left to do |
 | `<account>\activity.log` | Every lookup and action |
+| `<account>\activity.json` | Only with the full download: a summary of it (who you engaged with and when, counts per year, sign-ins, where each chat and story is in the zip). No message text: Messages reads a chat from the zip while you look at it; your photos stay in the zip |
 | `<account>\browser\` | The app's own Chrome profile: your Instagram sign-in lives here |
 | `logs\` | Errors of the app, the cleanup and the sign-in window |
 
@@ -247,6 +276,31 @@ by `@user`.
 ---
 
 ## ❓ FAQ
+
+<details>
+<summary><b>How do I keep my lists up to date? Is downloading every week OK with Instagram?</b></summary>
+
+Yes. "Download your information" is Instagram's own feature, and you request it yourself on
+Instagram's page, as often as you like (one request at a time). SlowUnfollow never requests it for
+you. Weekly is plenty: after 7 days (change it in Settings) Home shows **Get fresh lists**, which
+opens the page with four short steps. Ask only for **Followers and following**: it arrives in
+minutes. Not *All available information* each time: that's gigabytes and takes days (once a year is
+enough for Year by year, Messages and Memories).
+
+When the zip lands in your Downloads folder, SlowUnfollow picks it up by itself (within 2 minutes)
+and updates the cleanup: people who no longer fit (they followed you back, left, accepted your
+request) come off the list; people who newly fit are only **offered** on Home ("Add the 14 to the
+cleanup"), and removals still need their typed confirmation.
+</details>
+
+<details>
+<summary><b>How do I see the follow requests I sent?</b></summary>
+
+Instagram's app doesn't show a list of the follow requests you've sent; the only place they appear
+is your data download (`pending_follow_requests`). SlowUnfollow reads that file and shows every
+request that's still waiting and since when (the Requests page, and a card on Home).
+It can cancel them for you, slowly, one by one; anyone you star is left alone.
+</details>
 
 <details>
 <summary><b>Will my account get banned?</b></summary>
@@ -295,7 +349,7 @@ follow people again by hand. Removed followers and cancelled requests can't be u
 <summary><b>My Instagram is in French / Arabic / Spanish.</b></summary>
 
 The cleanup reads Instagram's English buttons, so it pauses and asks you to switch Instagram to
-English (instagram.com → Settings → Language). Insights, Changes and the safe list work in any
+English (instagram.com → Settings → Language). Your lists, sent requests and the keep list work in any
 language.
 </details>
 
@@ -310,15 +364,17 @@ start-up features are built and tested for Windows only.
 
 ## 🗺️ Roadmap
 
-- [x] Insights, compare two downloads, safe list, presets and filters
+- [x] Your lists, the follow requests you sent, who left between downloads, a keep list, goals and filters
+- [x] A 4-step setup, a simple app (Home, People, Requests, Settings)
 - [x] Background cleanup at human pace, crash-safe, with self-tests and automatic pauses
 - [x] Account and language check per browser session, typed confirmation for removals
 - [x] Dark and light themes, crash log with a privacy-safe "Copy log"
+- [x] From the full download: keep people you engage with, Year by year, a security check-up, Memories
 - [ ] First weeks of live runs on test accounts
 - [ ] Windows installer (no Python needed), signed releases
 - [ ] Undo list for unfollows (follow again, slowly)
 - [ ] Daily follower count and growth chart
-- [ ] Reminder to download a new export
+- [x] Reminder to get fresh lists, and automatic update when the new download arrives
 - [ ] French and Arabic interface
 
 ---
@@ -330,7 +386,7 @@ Bug reports, Instagram page changes, translations and ideas are welcome. Start w
 **[Code of Conduct](CODE_OF_CONDUCT.md)**. Security issues: **[SECURITY.md](SECURITY.md)**.
 
 ```
-python -m unittest discover -s tests          # ~45 s: fake downloads, a pretend Instagram, days simulated
+python -m unittest discover -s tests          # ~2 min: fake downloads, a pretend Instagram, days simulated
 python -m slowunfollow.app.preview shots      # every page as PNG, dark and light, demo data
 ```
 

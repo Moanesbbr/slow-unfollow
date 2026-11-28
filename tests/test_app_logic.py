@@ -11,6 +11,8 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+from isolate import set_home  # noqa: E402
+
 from fake_export import make, named  # noqa: E402
 
 from slowunfollow import crashlog, engine, rules, store  # noqa: E402
@@ -20,11 +22,10 @@ class Base(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.dir = self.tmp.name
-        os.environ["SLOWUNFOLLOW_HOME"] = os.path.join(self.dir, "home")
+        set_home(self, os.path.join(self.dir, "home"))
         os.environ["SLOWUNFOLLOW_NO_FSYNC"] = "1"
 
     def tearDown(self):
-        os.environ.pop("SLOWUNFOLLOW_HOME", None)
         self.tmp.cleanup()
 
 

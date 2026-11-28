@@ -19,7 +19,50 @@ First public version (not yet released: waiting for live runs on test accounts).
 - `python -m slowunfollow.app.preview`: every page as PNG with demo data.
 - Tests on fake downloads, a simulated Instagram over days, the UI offscreen, and (locally) a real export.
 
+- From Instagram's full download ("All available information"), read in a few seconds into a small
+  local summary (no message text): keep people you liked, commented on or messaged in the last N
+  months, with a line on each row saying how; **Year by year** (followers, likes, comments,
+  messages, stories, posts; who you message most and whose posts you like most, per year; a
+  shareable image, names only if you choose); **Messages** (every chat, read from the zip while
+  you look: search one chat or all of them, filter by sender, kind and year, photos and videos open
+  in the app); **Memories** (stories and posts from the zip: year chips, kind and photo/video
+  filters, On this day, a full-window viewer with a video player, save all to a folder);
+  **Security** (two-factor, password age, new devices, synced contacts, advertisers, apps, profile
+  history, each with a link to Instagram's own settings page). Pages that need it show how to get it.
+- Setup's first screen lists the cleanup and the "your own data" pages side by side; the risk note is
+  plain and calm (what was tested on a real account, Test mode to watch first) and still honest.
+- Setup's data step is simpler: a "watch how it's done" video (opens on YouTube in your browser), three
+  short steps with the two settings that matter (Followers and following, JSON), one button.
+- Setup: an animated walkthrough of how to get the zip (drawn screens, a cursor showing what to click,
+  plays by itself; also behind Home's "Get fresh lists" → Show me how). The data step notices the zip
+  in Downloads within seconds; a zip can be dropped anywhere on it.
+- The window's title bar takes the app's colours (dark or light) on Windows 11, without the repeated
+  title; the sidebar shows a "slowunfollow" wordmark.
+- **Fresh lists**: a reminder after 7 days (Settings: off / 7 / 14 / 30) with one button to
+  Instagram's download page and short steps (only "Followers and following"); a new download in
+  Downloads is imported by itself and the lists are brought up to date: who no longer fits comes off,
+  who newly fits is offered on Home ("Add them"), removals keep their typed confirmation.
+- Chat bubbles: one-line messages were measured a pixel short and could lose their second line;
+  measured and drawn the same way now (checked on 55,079 real messages).
+- Also from the full download: story stickers you answered (polls, quizzes, sliders) count as
+  engaging and get their own list in Year by year; **Lost touch** (people you used to message a lot,
+  not for a year: open the chat or keep them all); **saved posts** on Memories; **what Instagram
+  tracks** on Security (suggested profiles opened, posts and videos seen, ads, links opened).
+
 ### Changed
+- A simpler app: three screens (Home, People, Settings) instead of eight. Lists are modern rows
+  (initial, @name, a line of detail, a coloured pill, a star to keep someone), with search and
+  filter chips; no tables or checkboxes. A 4-step first-run setup explains what will happen;
+  Start with Windows is on by default. The sign-in window opens in the middle of the screen.
+- People: every choice and filter beside the list in a panel (no "More options"), goals in plain
+  sentences with counts, switches that show their input only when on. New filters: followers from a
+  follow wave, chosen years, a real date range.
+- Requests page: the requests you sent and the ones you received, with their own filters (waiting
+  longer than, year, who follows whom, bot-like names, words) and actions on exactly what's shown;
+  accept/decline received requests is Beta.
+- The follow requests you sent are front and centre: Instagram's app doesn't show this list, so
+  Home and People show every waiting request and since when, and "Cancel them all" cancels them
+  slowly after the rest of the cleanup.
 - Lighter in the background (measured, see `docs/PERFORMANCE.md`):
   - the engine writes ~26 MB a day instead of ~1.1 GB (the queue has its own, rarely written file);
   - Chrome closes during long breaks (open ~4.5 h a day instead of ~8.3 h for the same actions),
@@ -34,3 +77,15 @@ First public version (not yet released: waiting for live runs on test accounts).
 - Display names whose last character is `à` or some Arabic letters stayed garbled (found on a real
   export: 17 of 1,985 names).
 - Start no longer says "Cleanup started" when nothing started; Stop reaches the engine that runs.
+- Switching Test mode off now runs the real cleanup of the same list (Test mode used the list up and
+  said "all done"); the end of a Test-mode run says so.
+- A file held for a moment by a virus scanner or indexer no longer trips the engine (saves are tried
+  again for about a second).
+- A follower whose name or bio says "Try again later" no longer reads as an action block.
+- A `state.json` with wrong types is treated as damaged (backup, else the 24 h wait) instead of
+  pausing forever; the engine lock check no longer leaks a socket.
+- A star counts at once: Home's "left" numbers agree, and the starred person leaves the list right away.
+- The removal confirmation shows "Type N to confirm" (the hint was hidden while the box had focus).
+- Start with Windows creates a missing Startup folder instead of failing silently.
+- `stop` no longer claims to stop an engine from another data folder; "no snapshot" says to import.
+- Tests restore `SLOWUNFOLLOW_HOME` instead of removing it; QA tests in `tests/qa/` (see `QA_REPORT.md`).

@@ -103,6 +103,14 @@ def _versions():
     return ", ".join(out)
 
 
+def log_handled(name, what):
+    """Inside an `except`: log the error being handled to logs/<name>.log, for errors the app
+    catches to keep going. Quiet when install(name) didn't run in this process (tests, previews)."""
+    lg = logging.getLogger(f"slowunfollow.crash.{name}")
+    if lg.handlers:
+        lg.error(f"{what}:\n" + traceback.format_exc().rstrip())
+
+
 def bug_report(account=None, names=(), lines=120):
     """Redacted text for a bug report: versions + the end of the app, engine, login and activity logs."""
     parts = [f"SlowUnfollow {__version__} · Python {platform.python_version()} · {platform.platform()} · {_versions()}"]

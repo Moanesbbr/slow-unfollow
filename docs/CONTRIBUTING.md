@@ -45,6 +45,7 @@ python -m unittest discover -s tests
 | `test_engine.py` | The engine over simulated days against a pretend Instagram: every limit and safety rule |
 | `test_app_logic.py` | One account per install, truthful Start/Stop, typed confirmation, crash log, rename migration |
 | `test_ui.py` | Every page builds and renders offscreen in both themes |
+| `test_people.py` | People rows in plain words, stars that keep people, the setup, the goal switch, the sent requests, Start with Windows on by default |
 | `test_resources.py` | Footprint budgets: disk writes per day, CPU per loop turn, no memory growth, Chrome hours a day, a cheap tray refresh, no repeated action after a crash. `SLOWUNFOLLOW_RESOURCE_LIVE=1` adds the real processes. See [PERFORMANCE.md](PERFORMANCE.md); `python tests/measure_footprint.py --chrome` measures your PC |
 | `test_real_export.py` | Runs only on your PC, against your own export in `~/Downloads` (or `SLOWUNFOLLOW_REAL_EXPORT=<zip>`; `=off` skips). Output shows counts only, never usernames |
 

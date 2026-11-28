@@ -10,6 +10,8 @@ from datetime import datetime
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+from isolate import set_home  # noqa: E402
+
 from fake_instagram import Clock, FakeInstagram  # noqa: E402
 
 from slowunfollow import config, engine, store  # noqa: E402
@@ -35,7 +37,7 @@ def item(u, kind, **kw):
 class EngineBase(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        os.environ["SLOWUNFOLLOW_HOME"] = self.tmp.name
+        set_home(self, self.tmp.name)
         os.environ["SLOWUNFOLLOW_NO_FSYNC"] = "1"
         self.clock = Clock(START)
         self.mutuals = [f"mutual{i}" for i in range(20)]
@@ -45,7 +47,6 @@ class EngineBase(unittest.TestCase):
         self.settings({"notify": {"windows": False, "discord_webhook": ""}})
 
     def tearDown(self):
-        os.environ.pop("SLOWUNFOLLOW_HOME", None)
         self.tmp.cleanup()
 
     def settings(self, extra):
@@ -282,6 +283,21 @@ class FeatureTests(EngineBase):
             counts[u] = counts.get(u, 0) + 1
         self.assertTrue(all(v == 1 for v in counts.values()))
         self.assertTrue(done_before < set(counts))
+
+    def test_new_list_keeps_failed_accounts_at_the_end(self):
+        self.ig.no_effect = {"fan0000"}                            # its click has no visible effect
+        self.queue([item(u, "remove") for u in self.fans[:6]])
+        eng = self.make()
+        self.run_for(eng, 2 * HOUR)
+        self.assertEqual(eng.st["queue"][-1]["u"], "fan0000")
+        self.assertEqual(eng.st["queue"][-1]["tries"], 1)
+        self.ig.no_effect = set()
+        self.clock.sleep(5)
+        self.queue([item(u, "remove") for u in self.fans[:12]])   # the user starts a new list
+        eng.step()
+        q = eng.st["queue"]
+        self.assertEqual((q[-1]["u"], q[-1]["tries"]), ("fan0000", 1))
+        self.assertNotEqual(q[0]["u"], "fan0000")
 
     def test_pause_file_and_stop(self):
         self.queue([item(u, "remove") for u in self.fans[:50]])

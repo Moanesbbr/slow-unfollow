@@ -194,12 +194,52 @@ if (links.some(a => /\/accounts\/(login|emailsignup)/.test(a.getAttribute('href'
 return {};
 """
 
+# The page's text for the block / security-check messages, and the parts of it other people wrote:
+# rows of an open Followers/Following list (a row = the nearest box around one profile link that
+# also holds a button, as in JS_ROW_BUTTON) and a profile page's header (name, bio). Instagram's own
+# messages are dialogs, banners or whole pages, never inside those.
+JS_TROUBLE_TEXT = r"""
+const body = document.body ? document.body.innerText.slice(0, 20000) : '';
+const others = [];
+const header = document.querySelector('main header');
+if (header) others.push(header.innerText || '');
+const isProfile = h => /^\/[A-Za-z0-9._]+\/$/.test(h || '');
+for (const d of document.querySelectorAll('div[role="dialog"]')) {
+  if (!d.querySelector('input')) continue;
+  for (const a of d.querySelectorAll('a[href^="/"]')) {
+    if (!isProfile(a.getAttribute('href'))) continue;
+    let row = a;
+    while (row && row !== d) {
+      if (row.querySelector('button, [role="button"]')) {
+        const links = new Set([...row.querySelectorAll('a[href^="/"]')].map(x => x.getAttribute('href')).filter(isProfile));
+        if (links.size === 1) others.push(row.innerText || '');
+        break;
+      }
+      row = row.parentElement;
+    }
+  }
+}
+return {body, others};
+"""
+
 BLOCK_RE = re.compile(r"try again later|we restrict certain activity|action blocked|"
                       r"please wait a few minutes|we limit how often|temporarily (?:locked|blocked)", re.I)
 CHALLENGE_RE = re.compile(r"confirm it'?s you|suspicious (?:login|activity)|help us confirm|"
                           r"enter the code we sent|we detected an unusual", re.I)
 
 FOLLOW_REQUESTS_URL = "https://www.instagram.com/accounts/activity/?followRequests=1"
+
+
+def instagram_text(page):
+    """The page's text without what other people wrote in it (JS_TROUBLE_TEXT's result): a display
+    name or bio saying "Try again later" must not read as Instagram blocking the account."""
+    if isinstance(page, str):
+        return page
+    page = page if isinstance(page, dict) else {}
+    text = page.get("body") or ""
+    for t in sorted({t for t in page.get("others") or [] if isinstance(t, str) and t.strip()}, key=len, reverse=True):
+        text = text.replace(t, "\n")
+    return text
 
 
 def parse_count(text, exact=None):
@@ -267,8 +307,7 @@ class Instagram:
         opts.add_argument(f"--user-data-dir={os.path.abspath(self.profile_dir)}")
         opts.add_argument("--window-size=1200,900")
         opts.add_argument("--lang=en-US")          # the checks read English button texts
-        if self.hidden:
-            opts.add_argument("--window-position=-32000,-32000")
+        opts.add_argument("--window-position=-32000,-32000")   # hidden: stays there; visible: centered below
         for flag in ("--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding",
                      "--disable-background-timer-throttling",
                      "--disk-cache-size=104857600"):      # 100 MB: the profile folder doesn't grow for weeks
@@ -285,7 +324,20 @@ class Instagram:
         self.d.set_page_load_timeout(60)
         if self.hidden:
             self.hide_window()
+        else:
+            self.center_window()
         self.last_used = time.time()
+
+    def center_window(self, width=1100, height=860):
+        """Put the visible window (the sign-in) in the middle of the screen. The size comes from the
+        browser itself, so it's right with display scaling (125 %, 150 %, ...)."""
+        try:
+            aw, ah, al, at = self.js("return [screen.availWidth, screen.availHeight, "
+                                     "screen.availLeft || 0, screen.availTop || 0]")
+            w, h = min(width, aw - 40), min(height, ah - 40)
+            self.d.set_window_rect(x=al + (aw - w) // 2, y=at + (ah - h) // 2, width=w, height=h)
+        except Exception as e:
+            self.log(f"could not center the window: {e}")
 
     def alive(self):
         if not self.d:
@@ -389,11 +441,13 @@ class Instagram:
             return "challenge"
         if "/accounts/login" in url or self.js("return !!document.querySelector('input[name=\"username\"]')"):
             return "login"
-        text = self.js("return document.body ? document.body.innerText.slice(0, 20000) : ''") or ""
-        if BLOCK_RE.search(text):
-            return "block"
-        if CHALLENGE_RE.search(text):
-            return "challenge"
+        text = instagram_text(self.js(JS_TROUBLE_TEXT))
+        for kind, rx in (("block", BLOCK_RE), ("challenge", CHALLENGE_RE)):
+            m = rx.search(text)
+            if m:
+                line = next((s for s in text.splitlines() if m.group(0) in s), m.group(0)).strip()
+                self.log(f"  {kind} message on the page: \"{line[:160]}\"")
+                return kind
         return None
 
     def load(self, url):

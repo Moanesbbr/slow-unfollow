@@ -5,7 +5,7 @@ SlowUnfollow is three small processes that talk through files in the account's d
 ```mermaid
 flowchart TB
     subgraph app["App window (PySide6)  ·  pythonw -m slowunfollow app"]
-        UI["Pages: Home · Insights · Cleanup · Requests · Changes · Safe list · Activity · Settings"]
+        UI["Home · People · Settings, and the first-run setup"]
     end
     subgraph engine["Cleanup engine  ·  python -m slowunfollow run"]
         E["engine.py: queue, live checks, pauses"] --> P["pace.py: limits, gaps, breaks, PC hours"]
@@ -41,14 +41,18 @@ flowchart TB
 | `browser.py` | Chrome via Selenium: every assumption about Instagram's pages, each one failing safe |
 | `session.py` | The visible sign-in window; checks the signed-in account matches the download |
 | `notify.py` | Windows toasts and an optional Discord webhook |
-| `crashlog.py` | Uncaught errors to `logs\`; the redacted "Copy log" text |
+| `crashlog.py` | Uncaught errors to `logs\`; errors the app catches and keeps going after; the redacted "Copy log" text |
 | `store.py`, `config.py` | Data folder, compact snapshots, settings with defaults |
-| `app/` | The desktop app; `theme.py` is the one design system, `preview.py` renders every page to PNG |
+| `activity.py` | Reads the full download into `activity.json`: engagement per account (counts, last date), counts per year, sign-ins, profile history, where each story/post is in the zip. Never message text |
+| `refresh.py` | A newer download came in: takes off the lists who no longer fits, offers who newly fits (never adds by itself) |
+| `insights.py`, `memories.py`, `chats.py` | Year by year and the security check-up; Memories and chats read straight from the zip while shown (filters, search every chat), save to a folder |
+| `words.py` | `plural()`: the one place a count picks its word |
+| `app/` | The desktop app: `home.py`, `people.py` (+ `people_list.py`, `people_data.py`), `requests.py`, `years.py` (+ `rank_list.py`), `messages_page.py`, `memories_page.py` (+ `media_view.py`: thumbnails in a background thread, the viewer and video player), `security.py`, `unlock.py` (the "full download" card), `fresh.py` (fresh-lists reminder, auto-import, Home banner), `setup.py` (first run), Settings in `pages.py`; `theme.py` is the one design system, `preview.py` renders every screen to PNG |
 
 ## The safety layers, outermost first
 
-1. **You choose.** Nothing is queued without a preview you ticked; removals need a typed count.
-2. **Safe list and done list**, re-read before every action.
+1. **You choose.** You see everyone first and star who stays; removals need a typed count.
+2. **Keep list (stars) and done list**, re-read before every action.
 3. **Session check** each time the browser starts: the right account, Instagram in English.
 4. **Live check** right before each click (still not following back? still a follower? still requested?).
 5. **Verification** right after each click, and two unverified clicks in a row = a silent block.

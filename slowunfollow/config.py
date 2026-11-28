@@ -39,7 +39,7 @@ DEFAULTS = {
     "hide_browser": True,
     "notify": {"windows": True, "discord_webhook": ""},
     "watch_downloads": True,
-    "export_reminder_days": 14,
+    "fresh_reminder_days": 7,        # remind to get fresh lists after this many days (0 = never)
     "rules": copy.deepcopy(rules.DEFAULTS),
     "accepted_risk": False,                 # first-run notice acknowledged
 }

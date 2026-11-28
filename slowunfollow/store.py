@@ -24,6 +24,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import time
 
 from .snapshot import LIST_FILES, Entry, Snapshot, norm
 
@@ -41,7 +42,20 @@ def write_json(path, data, indent=1):
         fh.flush()
         if not env("NO_FSYNC"):
             os.fsync(fh.fileno())
-    os.replace(tmp, path)
+    replace(tmp, path)
+    _cache.pop(path, None)              # never serve this process its own old copy of a file it just wrote
+
+
+def replace(src, dst, tries=6):
+    """os.replace, tried again for about a second when Windows says "access denied": a virus scanner,
+    the search indexer or a backup tool can hold a file that was just written for a moment."""
+    for i in range(tries):
+        try:
+            return os.replace(src, dst)
+        except PermissionError:
+            if i == tries - 1:
+                raise
+            time.sleep(0.05 * (i + 1))
 
 
 def read_json(path, default=None):
@@ -210,7 +224,7 @@ def save_snapshot(snap: Snapshot):
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as fh:
         json.dump(to_dict(snap), fh, ensure_ascii=False, separators=(",", ":"))
-    os.replace(tmp, path)
+    replace(tmp, path)
     return path
 
 

@@ -37,7 +37,7 @@ class UiTests(unittest.TestCase):
         from slowunfollow.app import preview
         from slowunfollow.app.main import NAV
         files = preview.render(os.path.join(self.tmp.name, "shots"), ("dark", "light"))
-        self.assertEqual(len(files), 2 * (len(NAV) + 1))
+        self.assertEqual(len(files), 2 * (len(NAV) + 2 + 6))   # pages, received requests, narrow sidebar, setup
         for f in files:
             self.assertGreater(os.path.getsize(f), 10_000, os.path.basename(f))
 
@@ -49,8 +49,10 @@ class UiTests(unittest.TestCase):
         import random
         home = os.path.join(self.tmp.name, "home")
         acc = preview.demo_account(home, random.Random(1))
-        procs.running_for = lambda a: False
         app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+        from unittest import mock
+        self.addCleanup(mock.patch.stopall)
+        mock.patch.object(procs, "running_for", return_value=False).start()
         win = Window(Context(acc))
         win.apply_theme("light")
         self.assertEqual(theme.MODE, "light")
@@ -60,6 +62,175 @@ class UiTests(unittest.TestCase):
         win.apply_theme("dark")
         self.assertIn(theme.PALETTES["dark"]["bg"], app.styleSheet())
         win.deleteLater()
+
+    def test_full_download_pages_with_and_without_it(self):
+        """Year by year, Security and Memories explain how to unlock them until the full download is
+        read, then show it; People's 'engage with' switch is off and unlockable without it."""
+        from PySide6 import QtWidgets
+        from slowunfollow import activity
+        from slowunfollow.app import preview
+        from slowunfollow.app.context import Context
+        from slowunfollow.app.memories_page import MemoriesPage
+        from slowunfollow.app.messages_page import MessagesPage
+        from slowunfollow.app.people import PeoplePage
+        from slowunfollow.app.security import SecurityPage
+        from slowunfollow.app.years import YearsPage, share_image
+        from slowunfollow.app import unlock
+        import random
+        from unittest import mock
+        app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+        home = os.path.join(self.tmp.name, "home")
+        acc = preview.demo_account(home, random.Random(2))
+        self.addCleanup(mock.patch.stopall)
+        mock.patch.object(Context, "full_download_in_downloads", lambda self: []).start()
+        full = activity.load(acc)
+        self.assertTrue(full and full["media"])
+        ctx = Context(acc)
+        ctx.activity = None
+        pages = [cls(ctx, lambda *a: None) for cls in (YearsPage, SecurityPage, MemoriesPage, MessagesPage)]
+        for p in pages:
+            p.resize(1000, 800)
+            p.refresh()
+            self.assertFalse(p.unlock.isHidden(), type(p).__name__)
+        self.assertTrue(pages[1].body.isHidden())
+        people = PeoplePage(ctx, lambda *a: None)
+        people.refresh()
+        self.assertFalse(people.t_eng.isEnabled())
+        self.assertFalse(people.eng_unlock.isHidden())
+
+        ctx.activity = full
+        for p in pages:
+            p.refresh()
+            self.assertTrue(p.unlock.isHidden(), type(p).__name__)
+        self.assertGreater(pages[2].model.rowCount(), 0)
+        # thumbnails come from the background thread
+        import time as _t
+        mem = pages[2]
+        mem.show()
+        for i in range(6):
+            mem.model.data(mem.model.index(i), 1)             # DecorationRole asks for it
+        end = _t.time() + 5
+        while (mem.busy() or not mem.model.cache) and _t.time() < end:
+            app.processEvents()
+            _t.sleep(0.02)
+        app.processEvents()
+        self.assertTrue(any(mem.model.cache.values()), "no thumbnail was made")
+        # the viewer opens over the page and closes with Esc
+        from PySide6 import QtCore, QtGui
+        from slowunfollow.app.media_view import Lightbox
+        box = Lightbox(mem, mem.source, mem.model.items, 0)
+        self.assertIsNotNone(box.image)
+        box.step(1)
+        self.assertEqual(box.i, 1)
+        box.keyPressEvent(QtGui.QKeyEvent(QtCore.QEvent.KeyPress, QtCore.Qt.Key_Escape, QtCore.Qt.NoModifier))
+        # saved posts: a second view on Memories
+        mem.view_pick.set_value("saved")
+        mem.set_view("saved")
+        self.assertGreater(mem.saved_model.rowCount(), 0)
+        mem.saved_find.setText("zzzz-nothing")
+        self.assertEqual(mem.saved_model.rowCount(), 0)
+        mem.view_pick.set_value("mine")
+        mem.set_view("mine")
+        # year by year: four lists; Security: what Instagram tracks
+        yp = pages[0]
+        self.assertGreater(len(yp.msg_list.rows) + len(yp.like_list.rows) + len(yp.st_list.rows), 0)
+        self.assertFalse(pages[1].track_card.isHidden())
+        # messages: the top chat opens, filters narrow it, search finds it everywhere
+        msg = pages[3]
+        self.assertIsNotNone(msg.current)
+        n = len(msg.all_msgs)
+        self.assertEqual(msg.chat_model.rowCount(), n)
+        msg.who.set_value("me")
+        msg.apply_filters()
+        self.assertLess(msg.chat_model.rowCount(), n)
+        self.assertTrue(all(m.me for m in msg.chat_model.msgs))
+        msg.clear_filters()
+        self.assertEqual(msg.chat_model.rowCount(), n)
+        msg.search_all_e.setText("concert")
+        msg.search_everywhere()
+        end = _t.time() + 10
+        while not msg.res_model.rows and _t.time() < end:
+            app.processEvents()
+            _t.sleep(0.02)
+        self.assertTrue(msg.res_model.rows)
+        t, m = msg.res_model.rows[0]
+        msg.open_result(t, m)
+        self.assertEqual(msg.chat_model.flash, msg.chat_model.msgs.index(m))
+        self.assertGreater(pages[1].check_l.count(), 3)
+        people.refresh()
+        self.assertTrue(people.t_eng.isEnabled())
+        people.t_eng.switch.setChecked(True)
+        people.read_panel()
+        self.assertEqual(people.settings["keep_engaged_months"], 6)
+        img = share_image(pages[0].data, full, None, names=False)
+        self.assertEqual((img.width(), img.height()), (1080, 1350))
+        # another account's download is refused before anything is read
+        with mock.patch.object(unlock, "ask") as ask, mock.patch.object(ctx, "read_activity") as read:
+            self.assertFalse(unlock.read_download(None, ctx, [os.path.join(home, "instagram-other.one-2026-11-01-x.zip")]))
+            read.assert_not_called()
+            ask.assert_called_once()
+        for p in pages + [people]:
+            if hasattr(p, "release"):
+                p.release()
+            p.deleteLater()
+
+
+    def test_fresh_lists_banner(self):
+        """Home's banner: what a new download changed (with newcomers to add), waiting for the download,
+        and lists getting old."""
+        import random
+        import time as _t
+        from unittest import mock
+        from PySide6 import QtWidgets
+        from slowunfollow import store
+        from slowunfollow.app import fresh, preview
+        from slowunfollow.app.context import Context
+        QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+        home = os.path.join(self.tmp.name, "home")
+        acc = preview.demo_account(home, random.Random(3))
+        self.addCleanup(mock.patch.stopall)
+        mock.patch.object(Context, "exports_in_downloads", lambda self: []).start()
+        ctx = Context(acc)
+        b = fresh.FreshBanner(ctx, lambda: None)
+        b.refresh()
+        self.assertEqual(b.mode, "offer")                        # the demo has 14 newcomers to offer
+        self.assertIn("Add the 14", b.main_b.text())
+        b._side()                                                # Not now
+        self.assertIsNone(b.mode)
+        fresh.save_state(acc, requested_at=_t.time())
+        b.refresh()
+        self.assertEqual(b.mode, "waiting")
+        fresh.save_state(acc, requested_at=0, report={})
+        mock.patch.object(Context, "days_since_export", lambda self: 9).start()
+        b.refresh()
+        self.assertEqual(b.mode, "old")
+        self.assertIn("9 days old", b.title.text())
+        ctx.cfg["fresh_reminder_days"] = 0                        # Settings: Off
+        b.refresh()
+        self.assertIsNone(b.mode)
+        b.deleteLater()
+
+
+    def test_download_guide_plays_and_steps(self):
+        from PySide6 import QtWidgets
+        from slowunfollow.app.download_guide import STEPS, DownloadGuide
+        QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+        g = DownloadGuide(autoplay=False)
+        g.resize(760, 520)
+        g.show()
+        for i in range(len(STEPS)):                    # every step draws
+            g.go(i)
+            g.show_end()
+            self.assertFalse(g.grab().isNull())
+            self.assertIn(f"Step {i + 1} of {len(STEPS)}", g.step_l.text())
+        self.assertEqual(g.next_b.text(), "Again")
+        g.next_b.click()
+        self.assertEqual(g.i, 0)
+        g.toggle()                                     # play
+        self.assertTrue(g.timer.isActive())
+        g.toggle()
+        self.assertFalse(g.timer.isActive())
+        g.deleteLater()
 
 
 if __name__ == "__main__":

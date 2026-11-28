@@ -71,7 +71,7 @@ def get_snapshot(paths, args, which=-1):
     acc = pick_account(args)
     files = store.list_snapshots(acc)
     if not files:
-        fail(f"No snapshot saved for {acc}.")
+        fail(f"No snapshot saved for {acc}. Run:  python -m slowunfollow import <export.zip>")
     if paths:                                   # a date like 2026-11-17
         hit = [f for f in files if os.path.basename(f).startswith(paths[0])]
         if not hit:
@@ -326,7 +326,10 @@ def cmd_stop(args):
     if acc is None:
         print("The engine isn't running.")
         return
-    acc = pick_account(args) if acc == "?" else acc
+    if acc == "?":                              # it runs from another data folder: it never reads this one's files
+        print("A cleanup engine is running from another SlowUnfollow data folder. Stop it from there "
+              "(its app, or this command with the same SLOWUNFOLLOW_HOME).")
+        return
     open(store.file_in(acc, "STOP"), "w").close()
     print(f"The engine (working for @{acc}) stops within a minute.")
 

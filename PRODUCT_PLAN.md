@@ -143,9 +143,39 @@ net followers per week. The newest export also refreshes the queue. Reminder eve
 **Phase 2**
 - [ ] Daily follower count from the profile, growth chart
 - [ ] Undo list for unfollows (follow again slowly)
-- [ ] Reminder to download a new export every N days (setting exists, no reminder yet)
+- [x] Reminder to get fresh lists every N days (default 7), auto-import from Downloads, lists
+      refreshed (who no longer fits comes off; newcomers offered, never added silently) (2026-11-27)
 - [ ] Languages (French, Arabic)
 
 **Phase 3: release**
 - [x] README with screenshots (demo data), docs/, Code of Conduct, Security, issue templates, CI workflow
 - [ ] Installer (PyInstaller + Inno Setup), signed releases, GitHub repo `slow-unfollow` with a clean history
+
+**Phase 4: the rest of the download** (planned 2026-11-27, user's choices)
+
+The full download ("All information", 3 GB on the user's account, can take days) unlocks more;
+the quick "Followers and following" download stays the default. Pages that need more show an
+"Unlock with the full download" card. Read in the background with a progress bar into a compact
+local `activity.json`; chats are indexed (counts, dates, where they are in the zip): their text is never stored, and is only shown on the Messages page while the user reads it (changed on request, 2026-11-27).
+Only the user's own actions are in the download: who *you* liked/messaged, not who liked you, so
+no "ghost followers" feature.
+
+- [x] Foundation: `activity.py` reads likes, story likes, comments, chats (counts, last date),
+      own stories/posts, logins, password changes, 2FA, synced contacts, advertisers, apps,
+      profile history, liked hashtags; tests on fake data + real-export counts
+- [x] 1. Keep people you engage with: People filter ("liked, commented or messaged in the last N
+      months") + a line on each row ("You liked 14 of their posts · last in Oct")
+- [x] 2. Year by year (sidebar): followers gained, stories posted, likes given, top hashtags, chats,
+      profile history; a shareable image, names only if the user chooses
+- [x] 3. Security & privacy (sidebar): logins by device and IP over time, new-device flags,
+      password changes, 2FA, synced contacts, advertisers, apps; each with a link to fix it
+- [x] 4. Memories (sidebar): stories and posts read straight from the zip, by year, "On this day",
+      save all to a folder
+- [x] 5. (2026-11-27, user's request) Messages page: every chat read from the zip while shown (the
+      user asked to read them; nothing is copied into the data folder), search one chat or all, filters
+      by sender / kind / year, media in the viewer. Year by year: who you message most and whose posts
+      you like most, per year, click through. Profile history moved to Security; hashtags dropped.
+      Memories: thumbnails in a background thread, year chips, kind / photo-video / order filters,
+      a full-window viewer with a video player.
+- [x] 6. (2026-11-27, user's picks) Story stickers answered (engagement + a Year by year list), Lost
+      touch (Year by year, keep them all), saved posts (Memories), what Instagram tracks (Security).
