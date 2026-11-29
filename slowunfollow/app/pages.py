@@ -17,7 +17,7 @@ RISK_TITLE = "Tested on a real account, at this slow pace"
 RISK = ("About 1,500 unfollows and removals over two weeks on a real account, at this pace, without a block. "
         "Every step is checked live first, and it pauses by itself if Instagram ever pushes back. Instagram's "
         "rules don't allow automated actions, so no tool can promise anything: you use it on your own "
-        "account. Want to watch first? Test mode (Settings) looks everything up and clicks nothing.")
+        "account.")
 
 
 
@@ -142,15 +142,12 @@ class SettingsPage(QtWidgets.QWidget):
             w.setDisplayFormat("HH:mm")
             w.editingFinished.connect(self._save_hours)
         hours = hbox(self.start_t, label("to", "muted"), self.end_t, spacing=8, stretch_end=False)
-        self.dry = ToggleSwitch()
-        self.dry.toggled.connect(lambda v: self._set("dry_run", v))
         self.hide = ToggleSwitch()
         self.hide.toggled.connect(lambda v: self._set("hide_browser", v))
         c, _ = rows_card("Cleanup", [
             self.pace_row,
             setting_row("Active hours", "It only acts between these times. Can run past midnight (08:00 → 02:00).",
                         hours),
-            setting_row("Test mode", "Look everything up live, click nothing.", self.dry),
             setting_row("Hide the cleanup's browser", "The Chrome window it uses stays out of sight.", self.hide)])
         lay.addWidget(c)
         # Notifications
@@ -178,10 +175,14 @@ class SettingsPage(QtWidgets.QWidget):
         self.theme_seg.changed.connect(self._set_theme)
         self.boot = ToggleSwitch()
         self.boot.toggled.connect(self._boot)
+        self.updates_t = ToggleSwitch()
+        self.updates_t.toggled.connect(lambda v: self.ctx.set_app_setting("check_updates", v))
         c, _ = rows_card("Appearance and this PC", [
             setting_row("Theme", "", self.theme_seg),
             setting_row("Start with Windows", "SlowUnfollow waits in the tray and restarts the cleanup after a reboot.",
-                        self.boot)])
+                        self.boot),
+            setting_row("Check for updates", "Once a day it asks GitHub for the newest version. Nothing about you "
+                        "is sent. Help → Check for updates works either way.", self.updates_t)])
         lay.addWidget(c)
         # Data
         self.data_dir = label("", "rowHint", wrap=True)
@@ -208,8 +209,8 @@ class SettingsPage(QtWidgets.QWidget):
         ctx = self.ctx
         if not ctx.cfg:
             return
-        widgets = (self.pace, self.start_t, self.end_t, self.dry, self.win, self.hook, self.hide, self.boot,
-                   self.theme_seg)
+        widgets = (self.pace, self.start_t, self.end_t, self.win, self.hook, self.hide, self.boot,
+                   self.theme_seg, self.updates_t)
         for w in widgets:
             w.blockSignals(True)
         pace = ctx.cfg.get("pace", "normal")
@@ -218,11 +219,11 @@ class SettingsPage(QtWidgets.QWidget):
         a, b = ctx.cfg["active_hours"]
         self.start_t.setTime(QtCore.QTime.fromString(a, "HH:mm"))
         self.end_t.setTime(QtCore.QTime.fromString(b, "HH:mm"))
-        self.dry.setChecked(ctx.cfg["dry_run"])
         self.win.setChecked(ctx.cfg["notify"].get("windows", True))
         self.hook.setText(ctx.cfg["notify"].get("discord_webhook", ""))
         self.hide.setChecked(ctx.cfg["hide_browser"])
         self.boot.setChecked(procs.startup_installed())
+        self.updates_t.setChecked(ctx.app_settings().get("check_updates", True))
         from . import theme
         self.theme_seg.set_value(theme.MODE)
         self.remind.set_value(str(ctx.cfg.get("fresh_reminder_days", 7)))
@@ -230,7 +231,8 @@ class SettingsPage(QtWidgets.QWidget):
             w.blockSignals(False)
         self._show_login()
         self.data_dir.setText(f"Everything for @{ctx.account} is in {store.account_dir(ctx.account)} and nowhere "
-                              "else. Nothing is sent anywhere (except to your Discord webhook, if you set one).")
+                              "else. Nothing about you is sent anywhere (except to your Discord webhook, if you "
+                              "set one).")
         if focus == "signin":
             self.sign_in()
 
@@ -314,12 +316,8 @@ class SettingsPage(QtWidgets.QWidget):
                                               "Press Start on Home to continue later where it left off.")
 
     def copy_log(self):
-        from .. import crashlog
-        ctx = self.ctx
-        names = set(ctx.done()) | (ctx.safe.all_for() if ctx.safe else set())
-        if ctx.snap:
-            names |= ctx.snap.known_usernames()
-        text = crashlog.bug_report(ctx.account, names)
+        from .menus import redacted_log
+        text = redacted_log(self.ctx)
         QtWidgets.QApplication.clipboard().setText(text)
         QtWidgets.QMessageBox.information(
             self, "Copied", f"The end of SlowUnfollow's logs ({len(text.splitlines())} lines) is on the clipboard, with "

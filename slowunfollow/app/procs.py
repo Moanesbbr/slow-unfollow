@@ -9,9 +9,22 @@ import sys
 
 from .. import engine, store
 
-ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-STARTUP_NAME = "SlowUnfollow.vbs"
-LEGACY_STARTUP_NAME = "Mutuals.vbs"          # the app's earlier name
+FROZEN = bool(getattr(sys, "frozen", False))  # the packaged SlowUnfollow.exe (PyInstaller)
+ROOT = (os.path.dirname(sys.executable) if FROZEN
+        else os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+# Start with Windows = a plain shortcut in the Startup folder, made with Windows' own shortcut API.
+# Not a .vbs script (the app's earlier entry): a new program writing a script into Startup is what
+# malware does, and antivirus behaviour checks (Kaspersky, seen 2026-11-29) kill the app for it.
+STARTUP_NAME = "SlowUnfollow.lnk"
+LEGACY_STARTUP_NAMES = ("SlowUnfollow.vbs", "Mutuals.vbs")
+
+
+def command(*args):
+    """The command line that runs `slowunfollow <args>`: the .exe itself when packaged (it takes the
+    same arguments as `python -m slowunfollow`), else Python without a console."""
+    if FROZEN:
+        return [sys.executable, *args]
+    return [python(), "-m", "slowunfollow", *args]
 
 
 def python(windowed=True):
@@ -25,7 +38,8 @@ def python(windowed=True):
 
 def _env():
     env = dict(os.environ)
-    env["PYTHONPATH"] = ROOT + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
+    if not FROZEN:
+        env["PYTHONPATH"] = ROOT + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
     return env
 
 
@@ -33,7 +47,7 @@ def _spawn(args):
     flags = 0
     if os.name == "nt":
         flags = subprocess.CREATE_NO_WINDOW | getattr(subprocess, "DETACHED_PROCESS", 0)
-    return subprocess.Popen([python(), "-m", "slowunfollow", *args], cwd=ROOT, env=_env(), creationflags=flags,
+    return subprocess.Popen(command(*args), cwd=ROOT, env=_env(), creationflags=flags,
                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
@@ -91,26 +105,62 @@ def startup_installed():
 
 
 def install_startup():
-    vbs = (f'Set sh = CreateObject("Wscript.Shell")\r\n'
-           f'sh.CurrentDirectory = "{ROOT}"\r\n'
-           # style 1, not 0: a hidden start makes Windows swallow the window's first show later
-           f'sh.Run """{python()}"" -m slowunfollow app --hidden", 1, False\r\n')
+    """A shortcut that opens the app in the tray (`app --hidden`). The window shows normally (not
+    minimized/hidden): a hidden start makes Windows swallow the window's first show later."""
+    import pythoncom
+    from win32com.shell import shell
+    target, *args = command("app", "--hidden")
     os.makedirs(os.path.dirname(startup_path()), exist_ok=True)     # missing on some redirected profiles
-    with open(startup_path(), "w", encoding="mbcs") as fh:
-        fh.write(vbs)
+    pythoncom.CoInitialize()
+    try:
+        link = pythoncom.CoCreateInstance(shell.CLSID_ShellLink, None, pythoncom.CLSCTX_INPROC_SERVER,
+                                          shell.IID_IShellLink)
+        link.SetPath(target)
+        link.SetArguments(subprocess.list2cmdline(args))
+        link.SetWorkingDirectory(ROOT)
+        link.SetDescription("SlowUnfollow (opens in the tray)")
+        if FROZEN:
+            link.SetIconLocation(sys.executable, 0)
+        link.QueryInterface(pythoncom.IID_IPersistFile).Save(startup_path(), 0)
+    except pythoncom.com_error as e:                # callers handle OSError (a message, or nothing)
+        raise OSError(f"Couldn't create the start-up shortcut: {e}") from e
+    finally:
+        pythoncom.CoUninitialize()
+
+
+def startup_command():
+    """(target, arguments) of the installed start-up shortcut, or None."""
+    if not startup_installed():
+        return None
+    import pythoncom
+    from win32com.shell import shell
+    pythoncom.CoInitialize()
+    try:
+        link = pythoncom.CoCreateInstance(shell.CLSID_ShellLink, None, pythoncom.CLSCTX_INPROC_SERVER,
+                                          shell.IID_IShellLink)
+        link.QueryInterface(pythoncom.IID_IPersistFile).Load(startup_path())
+        return link.GetPath(0)[0], link.GetArguments()
+    finally:
+        pythoncom.CoUninitialize()
 
 
 def uninstall_startup():
-    if os.path.exists(startup_path()):
-        os.remove(startup_path())
+    for name in (STARTUP_NAME, *LEGACY_STARTUP_NAMES):
+        if os.path.exists(startup_path(name)):
+            os.remove(startup_path(name))
 
 
 def migrate_startup():
-    """An old "Mutuals.vbs" start-up entry runs a module that no longer exists: replace it."""
-    old = startup_path(LEGACY_STARTUP_NAME)
-    if os.name == "nt" and os.path.exists(old):
-        try:
-            os.remove(old)
-            install_startup()
-        except OSError:
-            pass
+    """An older start-up script (.vbs) becomes the shortcut. "Mutuals.vbs" also ran a module that no
+    longer exists."""
+    if os.name != "nt":
+        return
+    old = [startup_path(n) for n in LEGACY_STARTUP_NAMES if os.path.exists(startup_path(n))]
+    if not old:
+        return
+    try:
+        for p in old:
+            os.remove(p)
+        install_startup()
+    except Exception:                               # a start-up entry must never stop the app
+        pass

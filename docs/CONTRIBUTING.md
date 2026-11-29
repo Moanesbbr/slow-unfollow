@@ -5,7 +5,10 @@ are all welcome. Please read the [Code of Conduct](../CODE_OF_CONDUCT.md) first.
 
 ## Ground rules (they don't change)
 
-- **Free and open source.** No pricing, accounts, servers or telemetry. Nothing leaves the user's PC.
+- **Free and open source.** No pricing, accounts, servers or telemetry. Nothing about the user
+  leaves their PC. The one request besides Instagram is the daily update check, which reads
+  GitHub's public "latest release" and sends nothing about the user (`slowunfollow/updates.py`).
+  Feedback and bug reports open a pre-filled GitHub form the user posts themselves.
 - **Never handle a password.** Users sign in on Instagram's own page; the app never types, reads or
   stores a password.
 - **No detection evasion.** A human pace and a real browser, nothing else: no fingerprint spoofing,
@@ -68,7 +71,8 @@ the images after any UI change. The README screenshots are made this way (into `
 
 ## Fixing an Instagram page change
 
-1. Reproduce in **Test mode** (Settings): it looks everything up and clicks nothing.
+1. Reproduce it on a test account at the **Gentle** pace, or with the pretend Instagram in
+   `tests/fake_instagram.py` when the page answer is known.
 2. The screenshot of what went wrong is in the account's `shots\` folder (don't attach it if it
    shows usernames).
 3. Fix the `JS_*` snippet or button text in `browser.py`. Keep it failing safe: a page that doesn't
@@ -81,3 +85,18 @@ the images after any UI change. The README screenshots are made this way (into `
 - `python -m unittest discover -s tests` passes.
 - UI changes: include before/after images from the preview tool.
 - Plain, short user-facing text. Don't promise safety ("safe", "no ban"): say what the app does.
+
+## Releasing (maintainers)
+
+1. Set the new version in `pyproject.toml` and `slowunfollow/__init__.py`, and write its section in
+   `CHANGELOG.md` (`## [0.2.0] - 2026-12-01`): that text becomes the release notes the app shows.
+2. Commit, then tag and push: `git tag v0.2.0 && git push origin v0.2.0`.
+3. The `release` workflow runs the tests, builds `SlowUnfollow-0.2.0-setup.exe` and creates a
+   **draft** release with it. Check it, then press **Publish**. Installed apps offer the update
+   within a day (they ignore drafts and pre-releases, and refuse an installer whose SHA-256 doesn't
+   match the one GitHub lists).
+4. Only the installer goes on a release: no loose `.exe` (it can't run without its `_internal`
+   folder) and no portable zip.
+
+Locally: `pip install pyinstaller`, [Inno Setup 6](https://jrsoftware.org/isinfo.php), then
+`python packaging/build.py` → `dist/SlowUnfollow-<version>-setup.exe`.

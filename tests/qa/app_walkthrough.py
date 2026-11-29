@@ -353,26 +353,10 @@ def scenario():
     win.go("requests")
     yield 1.5
     shot("requests")
-    # 5. Test mode on: nothing is clicked; off again: it carries on (QA_REPORT P1-1)
+    # 5. Settings
     win.go("settings")
     yield 1
-    st_page = page("settings")
     shot("settings")
-    QTest.mouseClick(st_page.dry, Qt.LeftButton)
-    yield 0.5
-    check(config.load(ME)["dry_run"] is True, "Settings → Test mode on is saved")
-    if ENG["eng"]:
-        ENG["eng"].cfg_at = 0                       # the engine re-reads settings at most once a minute
-    n2 = len(ig.clicks)
-    yield 8
-    check(len(ig.clicks) == n2, "with Test mode on nothing is clicked")
-    dry = sum(v for k, v in (ENG["eng"].st["total"] if ENG["eng"] else {}).items() if k.startswith("dry_"))
-    check(dry > 0, f"Test mode still looks people up ({dry})")
-    QTest.mouseClick(st_page.dry, Qt.LeftButton)
-    if ENG["eng"]:
-        ENG["eng"].cfg_at = 0
-    yield 8
-    check(len(ig.clicks) > n2, "Test mode off: the real cleanup carries on")
     # 6. Pause and resume from Home
     win.go("home")
     yield 1

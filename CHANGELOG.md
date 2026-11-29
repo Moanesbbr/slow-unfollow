@@ -72,13 +72,30 @@ First public version (not yet released: waiting for live runs on test accounts).
 - Renamed from "Mutuals" to **SlowUnfollow**. The data folder moves from `%APPDATA%\Mutuals` to
   `%APPDATA%\SlowUnfollow` by itself, and an old "start with Windows" entry is replaced.
 - One Instagram account per install.
+- **Windows installer** (`SlowUnfollow-<version>-setup.exe`): no Python or administrator rights
+  needed, installs for your user only; "Start with Windows" is ticked by default. Uninstalling
+  stops the cleanup and asks whether to delete your data.
+- **Updates from the app:** a daily check of GitHub's latest release (nothing about you is sent;
+  Settings → Check for updates turns it off), an "Update to x.y.z" button in the top bar, and one
+  click to install. The installer is checked against GitHub's SHA-256 before it runs, the cleanup
+  pauses for the update and carries on after it.
+- A **menu bar**: File (data folder, Settings, Quit), View (theme, sidebar), Help (how to use it,
+  questions and answers, what's new, send feedback, report a problem, check for updates, about).
+  Feedback and bug reports open a pre-filled GitHub form; the app sends nothing itself.
+
+### Changed
+- **Quit stops everything.** The tray's Quit (and File → Quit) stops the cleanup too; it stays
+  stopped, also after a reboot, until you press Start. Closing the window keeps SlowUnfollow in the
+  tray, and says so the first time.
+- **Test mode is gone:** the cleanup acts from the start. A list Test mode had gone through runs
+  again in full (no one skipped, no one done twice).
+- "Start with Windows" is a normal shortcut in the Startup folder instead of a script (antivirus
+  programs flagged a new app writing a script there).
 
 ### Fixed
 - Display names whose last character is `à` or some Arabic letters stayed garbled (found on a real
   export: 17 of 1,985 names).
 - Start no longer says "Cleanup started" when nothing started; Stop reaches the engine that runs.
-- Switching Test mode off now runs the real cleanup of the same list (Test mode used the list up and
-  said "all done"); the end of a Test-mode run says so.
 - A file held for a moment by a virus scanner or indexer no longer trips the engine (saves are tried
   again for about a second).
 - A follower whose name or bio says "Try again later" no longer reads as an action block.

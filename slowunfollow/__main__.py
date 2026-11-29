@@ -267,7 +267,7 @@ def cmd_status(args):
     for i in q:
         kinds[i["kind"]] = kinds.get(i["kind"], 0) + 1
     print(f"account   @{acc}   engine {'running' if engine.engine_running() else 'not running'}"
-          f"   dry_run={cfg['dry_run']}   pace {cfg['pace']}")
+          f"   pace {cfg['pace']}")
     print(f"signed in {login_status(acc).get('state', 'never')}")
     print(f"status    {st.get('status', 'not started')}")
     if os.path.exists(store.file_in(acc, "PAUSE")):
@@ -332,6 +332,39 @@ def cmd_stop(args):
         return
     open(store.file_in(acc, "STOP"), "w").close()
     print(f"The engine (working for @{acc}) stops within a minute.")
+
+
+def cmd_quit(args):
+    """Stop everything: the app (asked over its local port) and the cleanup engine. The installer
+    runs `SlowUnfollow.exe quit --wait` on uninstall, and `quit --wait --for-update` before an
+    update: then the cleanup isn't marked stopped, and the updated app starts it again."""
+    import socket
+    import time
+    from .app.main import GUI_PORT
+    app_open = False
+    try:
+        with socket.create_connection(("127.0.0.1", GUI_PORT), timeout=1) as s:
+            s.sendall(b"quit-update" if args.for_update else b"quit")
+            app_open = True
+    except OSError:
+        pass
+    acc = engine.running_account()
+    if acc and acc != "?":
+        with open(store.file_in(acc, "STOP"), "w", encoding="utf-8") as fh:
+            fh.write("update" if args.for_update else "")
+    elif acc == "?":
+        print("A cleanup engine runs from another SlowUnfollow data folder: not stopped.")
+    print(("The app closes. " if app_open else "") +
+          ("The cleanup stops within a minute." if acc and acc != "?" else "The cleanup isn't running."))
+    if not args.wait or not acc or acc == "?":
+        return
+    end = time.time() + args.wait
+    while time.time() < end:
+        if not engine.engine_running():
+            print("Stopped.")
+            return
+        time.sleep(1)
+    fail("The cleanup engine is still running.", code=1)
 
 
 def cmd_app(args):
@@ -415,6 +448,12 @@ def main(argv=None):
                           ("stop", cmd_stop, "stop the engine")):
         p = sub.add_parser(name, help=hlp)
         p.set_defaults(fn=fn)
+    p = sub.add_parser("quit", help="close the app and stop the cleanup")
+    p.add_argument("--wait", nargs="?", type=int, const=120, default=0,
+                   help="wait until the engine has exited (seconds, default 120)")
+    p.add_argument("--for-update", action="store_true",
+                   help="the updated app starts the cleanup again (used by the installer)")
+    p.set_defaults(fn=cmd_quit)
     p = sub.add_parser("pause", help="pause the cleanup")
     p.add_argument("hours", nargs="?", type=float, default=0)
     p.set_defaults(fn=cmd_pause)

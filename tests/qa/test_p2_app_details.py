@@ -78,10 +78,44 @@ class StartupTests(QAEngineBase):
             self.assertFalse(procs.startup_installed())
             procs.install_startup()
             self.assertEqual(procs.startup_installed(), os.name == "nt")
-            with open(procs.startup_path(), encoding="mbcs" if os.name == "nt" else "utf-8") as fh:
-                self.assertIn("-m slowunfollow app --hidden", fh.read())
+            self.assertTrue(procs.startup_path().endswith(".lnk"))     # a shortcut, never a script
+            target, args = procs.startup_command()
+            self.assertTrue(target.lower().endswith(".exe"))
+            self.assertEqual(args, "-m slowunfollow app --hidden")
             procs.uninstall_startup()
             self.assertFalse(os.path.exists(procs.startup_path()))
+
+    def test_an_old_startup_script_becomes_a_shortcut(self):
+        from slowunfollow.app import procs
+        appdata = os.path.join(self.tmp.name, "appdata")
+        with mock.patch.dict(os.environ, {"APPDATA": appdata}):
+            os.makedirs(os.path.dirname(procs.startup_path()))
+            for name in procs.LEGACY_STARTUP_NAMES:
+                open(procs.startup_path(name), "w").close()
+            procs.migrate_startup()
+            self.assertTrue(procs.startup_installed())
+            self.assertFalse(any(os.path.exists(procs.startup_path(n)) for n in procs.LEGACY_STARTUP_NAMES))
+
+
+class QuitTests(QAEngineBase):
+    """Quit stops the cleanup for good (the app leaves a "stopped" engine alone, also after a
+    reboot); the installer's stop for an update doesn't (the updated app starts it again)."""
+
+    def stop_with(self, text):
+        self.queue([item(u, "remove") for u in self.fans[:10]])
+        eng = self.make()
+        self.run_for(eng, 600)
+        with open(store.file_in(ME, "STOP"), "w", encoding="utf-8") as fh:
+            fh.write(text)
+        eng.loop()
+        self.assertFalse(os.path.exists(store.file_in(ME, "STOP")))
+        return store.read_json(store.file_in(ME, "state.json"))["status"]
+
+    def test_quit_stops_for_good(self):
+        self.assertEqual(self.stop_with(""), "stopped")
+
+    def test_an_update_only_pauses(self):
+        self.assertNotEqual(self.stop_with("update"), "stopped")
 
 
 if __name__ == "__main__":

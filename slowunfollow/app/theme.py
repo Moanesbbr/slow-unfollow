@@ -213,6 +213,15 @@ QScrollBar::handle:horizontal {{ background: {p['line2']}; border-radius: 3px; m
 QMenu {{ background: {p['card']}; color: {p['text']}; border: 1px solid {p['line']}; padding: 6px; border-radius: 10px; }}
 QMenu::item {{ padding: 7px 22px; border-radius: 6px; }}
 QMenu::item:selected {{ background: {p['select']}; }}
+QMenu::item:disabled {{ color: {p['faint']}; }}
+QMenu::separator {{ height: 1px; background: {p['line']}; margin: 5px 8px; }}
+QMenu::indicator {{ width: 14px; height: 14px; left: 4px; }}
+QMenuBar#topbar {{ background: {p['side']}; color: {p['muted']}; border-bottom: 1px solid {p['line']}; padding: 2px 8px; }}
+QMenuBar#topbar::item {{ background: transparent; padding: 5px 10px; border-radius: 6px; }}
+QMenuBar#topbar::item:selected, QMenuBar#topbar::item:pressed {{ background: {p['hover']}; color: {p['text']}; }}
+QPushButton#updatePill {{ background: {p['accent_soft']}; color: {p['accent']}; border: 1px solid {p['accent']};
+    border-radius: 11px; padding: 2px 12px; margin: 2px 6px; font-weight: 600; }}
+QPushButton#updatePill:hover {{ background: {p['accent']}; color: {p['on_accent']}; }}
 QToolTip {{ background: {p['card']}; color: {p['text']}; border: 1px solid {p['line2']}; padding: 6px; border-radius: 6px; }}
 QProgressBar {{ background: {p['line']}; border: none; border-radius: 3px; max-height: 6px; }}
 QProgressBar::chunk {{ background: {p['accent']}; border-radius: 3px; }}

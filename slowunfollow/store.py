@@ -66,6 +66,14 @@ def read_json(path, default=None):
         return default
 
 
+def read_text(path, default=None):
+    try:
+        with open(path, encoding="utf-8") as fh:
+            return fh.read()
+    except (OSError, ValueError):
+        return default
+
+
 _cache = {}
 
 

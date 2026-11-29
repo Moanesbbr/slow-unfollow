@@ -1,0 +1,62 @@
+name: release
+
+# Push a tag like v0.2.0 (the same version as pyproject.toml and slowunfollow/__init__.py):
+# the tests run, the installer is built, and a DRAFT release is created with the installer attached
+# and the CHANGELOG section as its notes. Check it, then press Publish on GitHub: the app's update
+# check only sees published releases (it ignores drafts and pre-releases).
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    env:
+      SLOWUNFOLLOW_NO_FSYNC: "1"
+      SLOWUNFOLLOW_REAL_EXPORT: "off"
+      QT_QPA_PLATFORM: offscreen
+      QT_QPA_FONTDIR: C:/Windows/Fonts
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -r requirements.txt pyinstaller
+      - name: The tag matches the app's version
+        shell: bash
+        run: |
+          v=$(python -c "import slowunfollow; print(slowunfollow.__version__)")
+          test "v$v" = "${GITHUB_REF_NAME}" || { echo "tag ${GITHUB_REF_NAME} but the app says $v"; exit 1; }
+      - run: python -m unittest discover -s tests
+      - name: Inno Setup
+        shell: pwsh
+        run: if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+      - run: python packaging/build.py
+      - name: Release notes from CHANGELOG.md
+        shell: bash
+        run: |
+          python - <<'EOF'
+          import os, re
+          v = os.environ["GITHUB_REF_NAME"].lstrip("v")
+          text = open("CHANGELOG.md", encoding="utf-8").read()
+          m = re.search(rf"^## \[{re.escape(v)}\][^\n]*\n(.*?)(?=^## \[|\Z)", text, re.S | re.M)
+          notes = (m.group(1).strip() if m else "") or f"SlowUnfollow {v}"
+          notes += ("\n\n---\n**Install:** download `SlowUnfollow-" + v + "-setup.exe` below and run it. "
+                    "Already installed? The app offers the update by itself (Help → Check for updates).")
+          open("release-notes.md", "w", encoding="utf-8").write(notes)
+          EOF
+      - name: Draft release with the installer
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # the same installer also without the version in its name, for one link that never changes
+        # (the website's download button): /releases/latest/download/SlowUnfollow-setup.exe
+        run: |
+          cp dist/SlowUnfollow-*-setup.exe dist/SlowUnfollow-setup.exe
+          gh release create "${GITHUB_REF_NAME}" dist/SlowUnfollow-*-setup.exe dist/SlowUnfollow-setup.exe \
+            --draft --title "SlowUnfollow ${GITHUB_REF_NAME#v}" --notes-file release-notes.md

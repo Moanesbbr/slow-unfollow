@@ -262,13 +262,13 @@ class FeatureTests(EngineBase):
         self.assertNotIn("mutual0", self.ig.followers)
         self.assertNotIn("mutual1", self.ig.following)
 
-    def test_dry_run_clicks_nothing(self):
-        self.settings({"dry_run": True})
+    def test_the_removed_test_mode_setting_is_ignored(self):
+        self.settings({"dry_run": True})                # left in settings.json by 0.1.0
         self.queue([item(u, "remove") for u in self.fans[:20]])
         eng = self.make()
-        self.run_for(eng, 5 * HOUR)
-        self.assertEqual(self.ig.clicks, [])
-        self.assertEqual(eng.st["total"].get("dry_remove"), 20)
+        self.run_for(eng, 8 * HOUR)
+        self.assertEqual(len(self.ig.clicks), 20)
+        self.assertNotIn("dry_run", eng.cfg)
 
     def test_new_queue_replaces_old_and_done_is_never_repeated(self):
         self.queue([item(u, "remove") for u in self.fans[:10]])

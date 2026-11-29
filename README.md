@@ -36,8 +36,7 @@ your PC.
 > [!NOTE]
 > **Early preview (0.1.0, not released yet).** Seeing your lists and sent requests works today.
 > The automatic cleanup passes its tests (including weeks of simulated runs), but hasn't finished
-> live runs on real accounts yet. If you try it: start with **Test mode** (Settings), which looks
-> everything up and clicks nothing.
+> live runs on real accounts yet. If you try it: start at the **Gentle** pace (Settings).
 
 > [!IMPORTANT]
 > Instagram's terms don't allow automated actions, and Instagram may limit or block accounts that
@@ -141,9 +140,21 @@ The screenshots use made-up demo data (`python -m slowunfollow.app.preview`), ne
 
 ## ⚡ Get started
 
-**You need:** Windows 10 or 11, [Google Chrome](https://www.google.com/chrome/), and
-[Python 3.11+](https://www.python.org/downloads/) (a one-click installer is on the
-[roadmap](#%EF%B8%8F-roadmap)).
+**You need:** Windows 10 or 11 and [Google Chrome](https://www.google.com/chrome/).
+
+Download **[SlowUnfollow-setup.exe](https://github.com/Moanesbbr/slow-unfollow/releases/latest/download/SlowUnfollow-setup.exe)**
+(always the newest; all versions are on the [releases page](https://github.com/Moanesbbr/slow-unfollow/releases))
+and run it. No
+administrator rights and no Python needed; it installs for your Windows user only and, unless you
+untick it, starts with Windows so the cleanup carries on after a reboot. The installer isn't signed
+yet, so Windows may say "Windows protected your PC": click **More info → Run anyway**.
+
+New versions: the app checks once a day and offers to install them (Help → Check for updates). The
+cleanup pauses for the update and carries on after it. **Quit** in the tray menu (or File → Quit)
+stops everything, the cleanup included.
+
+<details>
+<summary>From source (Python 3.11+)</summary>
 
 ```
 git clone https://github.com/Moanesbbr/slow-unfollow.git
@@ -151,6 +162,10 @@ cd slow-unfollow
 pip install -r requirements.txt
 pythonw -m slowunfollow app
 ```
+
+To build the installer yourself: `pip install pyinstaller`, install
+[Inno Setup 6](https://jrsoftware.org/isinfo.php), then `python packaging/build.py`.
+</details>
 
 A 4-step setup walks you through it, in plain words:
 
@@ -270,6 +285,11 @@ Everything stays in `%APPDATA%\SlowUnfollow\` on your PC:
 | `logs\` | Errors of the app, the cleanup and the sign-in window |
 
 Settings → **Delete everything for this account** removes all of it, including the sign-in.
+Uninstalling asks whether to delete it too.
+
+**What goes online:** the cleanup's own Chrome talks to Instagram, and once a day the app asks
+GitHub for the newest version of SlowUnfollow (one request with nothing about you in it; turn it
+off in Settings → Check for updates). Nothing else, unless you set a Discord webhook.
 Settings → **Copy log** copies the end of the logs for a bug report, with every username replaced
 by `@user`.
 
@@ -371,7 +391,8 @@ start-up features are built and tested for Windows only.
 - [x] Dark and light themes, crash log with a privacy-safe "Copy log"
 - [x] From the full download: keep people you engage with, Year by year, a security check-up, Memories
 - [ ] First weeks of live runs on test accounts
-- [ ] Windows installer (no Python needed), signed releases
+- [x] Windows installer (no Python needed), updates from the app
+- [ ] Signed releases
 - [ ] Undo list for unfollows (follow again, slowly)
 - [ ] Daily follower count and growth chart
 - [x] Reminder to get fresh lists, and automatic update when the new download arrives

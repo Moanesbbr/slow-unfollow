@@ -4,9 +4,10 @@ One Instagram account per install (see Context.import_paths).
     pythonw -m slowunfollow app            open the window
     pythonw -m slowunfollow app --hidden   tray icon only (used when starting with Windows)
 
-Closing the window keeps SlowUnfollow in the tray; the cleanup runs in its own background process
-either way. "Quit" in the tray menu closes the app; the cleanup keeps running until it's done
-or you press "Stop the cleanup".
+Closing the window keeps SlowUnfollow in the tray (said once, in a tray notice); the cleanup runs
+in its own background process. "Quit" in the tray menu stops everything: the cleanup (it closes
+its Chrome and exits within a minute, and stays stopped until Start on Home) and the app. Nothing
+runs in the background without the tray icon showing it. Without a tray, closing the window quits.
 """
 
 from __future__ import annotations
@@ -20,7 +21,7 @@ from PySide6 import QtCore, QtGui, QtWidgets
 from PySide6.QtCore import Qt
 
 from .. import __version__, crashlog, store, workflow
-from . import procs
+from . import menus, procs
 from .context import Context
 from .home import HomePage
 from .memories_page import MemoriesPage
@@ -155,6 +156,9 @@ class Window(QtWidgets.QWidget):
         self._side_icons()
         self.stack = QtWidgets.QStackedWidget()
         root.addWidget(self.stack, 1)
+        bar = menus.build(self, lambda: quit_all(self.ctx))     # File, View, Help across the top
+        root.setMenuBar(bar)
+        self.updater = menus.Updater(self, bar.update_button)
         self.pages = {}
         self.onboarding = None
         self.build_pages()
@@ -258,6 +262,13 @@ class Window(QtWidgets.QWidget):
         """The wordmark: "slow" light, "unfollow" bold, lower case."""
         self.brand.setText(f"<span style='font-weight:400; color:{theme.P['muted']}'>slow</span>"
                            f"<span style='font-weight:700'>unfollow</span>")
+
+    def set_theme(self, mode):
+        """From View → Dark/Light theme: saved like the Settings switch, which shows it next time."""
+        self.ctx.set_app_setting("theme", mode)
+        self.apply_theme(mode)
+        if "settings" in self.pages:
+            self.pages["settings"].refresh()
 
     def apply_theme(self, mode):
         """Switch dark/light everywhere: stylesheet, icons, title bar, and every custom-painted widget."""
@@ -399,7 +410,12 @@ class Window(QtWidgets.QWidget):
             e.ignore()
             self.hide()
             QtCore.QTimer.singleShot(self.RELEASE_AFTER_MS, self._release_if_hidden)
-        else:
+            if not self.ctx.app_settings().get("tray_hint_shown"):
+                app.tray.showMessage("SlowUnfollow is still running", "It's in the tray, and the cleanup goes on. "
+                                     "To stop everything, right-click the icon → Quit.")
+                self.ctx.set_app_setting("tray_hint_shown", True)
+        else:                                       # no tray: nothing would show the cleanup is running
+            quit_all(self.ctx)
             e.accept()
 
     def showEvent(self, e):
@@ -453,10 +469,23 @@ def run(account=None, hidden=False):
     ctx = Context(account)
     win = Window(ctx)
     from PySide6.QtNetwork import QHostAddress, QTcpServer
-    server = QTcpServer()                             # a second start sends "show" here
+    server = QTcpServer()                             # a second start sends "show"; `slowunfollow quit` sends "quit"
     server.listen(QHostAddress(QHostAddress.LocalHost), GUI_PORT)
     win._server = server
-    server.newConnection.connect(lambda: (server.nextPendingConnection(), win.bring_up()))
+
+    def on_connection():
+        sock = server.nextPendingConnection()
+        sock.waitForReadyRead(500)
+        msg = bytes(sock.readAll().data())
+        sock.close()
+        sock.deleteLater()
+        if msg.startswith(b"quit-update"):           # the installer stops the cleanup itself, for an update
+            app.quit()
+        elif msg.startswith(b"quit"):
+            quit_all(win.ctx)
+        else:
+            win.bring_up()
+    server.newConnection.connect(on_connection)
     app.tray = None
     if QtWidgets.QSystemTrayIcon.isSystemTrayAvailable():
         tray = QtWidgets.QSystemTrayIcon(make_icon("blue"))
@@ -465,7 +494,7 @@ def run(account=None, hidden=False):
         menu.addAction("Pause 1 hour", lambda: _pause(win.ctx, 1))
         menu.addAction("Resume", lambda: _resume(win.ctx))
         menu.addSeparator()
-        menu.addAction("Quit (the cleanup keeps running)", app.quit)
+        menu.addAction("Quit (stops the cleanup)", lambda: quit_all(win.ctx))
         tray.setContextMenu(menu)
         tray.activated.connect(lambda r: win.bring_up() if r in (QtWidgets.QSystemTrayIcon.Trigger,
                                                                   QtWidgets.QSystemTrayIcon.DoubleClick) else None)
@@ -480,6 +509,17 @@ def run(account=None, hidden=False):
         QtCore.QTimer.singleShot(60 * 1000, win._release_if_hidden)
     win.tick()
     sys.exit(app.exec())
+
+
+def quit_all(ctx):
+    """Quit means everything stops: the cleanup engine (it finishes the step it's on, closes its
+    Chrome and exits within a minute; it stays stopped, also after a reboot, until Start on Home)
+    and then the app."""
+    try:
+        procs.stop_engine(ctx.account)
+    except OSError:
+        crashlog.log_handled("app", "stopping the cleanup on quit failed")
+    QtWidgets.QApplication.instance().quit()
 
 
 def _pause(ctx, hours):

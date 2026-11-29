@@ -21,7 +21,6 @@ PACES = {
 
 DEFAULTS = {
     "pace": "normal",
-    "dry_run": False,                       # look everything up, click nothing
     "limits": copy.deepcopy(PACES["normal"]["limits"]),
     "gap_seconds": [35, 95],
     "break_every_actions": [8, 15],
@@ -67,6 +66,7 @@ def load(account):
                 cfg = json.load(fh)
         except (OSError, ValueError):
             cfg = {}
+    cfg.pop("dry_run", None)                    # Test mode, removed after 0.1.0
     return merge(cfg, DEFAULTS)
 
 

@@ -34,7 +34,7 @@ import sys
 import time
 from datetime import datetime
 
-from . import config, store
+from . import __version__, config, store
 from .notify import Notifier
 from .pace import DAY, HOUR, Pacer, Uptime, in_active_hours, seconds_until_active
 from .safelist import SafeList
@@ -247,21 +247,19 @@ class Engine:
             i["tries"] = max(i.get("tries", 0), tried.get((i["u"], i["kind"]), 0))
         items.sort(key=lambda i: 1 if i.get("tries") else 0)          # stable: the order is otherwise kept
         self.st.update(queue=items, queue_mtime=mt, mutual_sample=q.get("mutual_sample", []),
-                       queue_snapshot=q.get("snapshot", ""), finished_notified=False,
-                       queue_dry_run=bool(self.cfg["dry_run"]))
+                       queue_snapshot=q.get("snapshot", ""), finished_notified=False)
         counts = {}
         for i in items:
             counts[i["kind"]] = counts.get(i["kind"], 0) + 1
         self.log("new queue: " + (", ".join(f"{v} {k}" for k, v in counts.items()) or "empty"))
         self.st.save(force_queue=True)
 
-    def restart_list_if_mode_changed(self):
-        """Test mode only looks people up: they leave the working list but never reach done.txt.
-        When Test mode is switched on or off, the app's list (queue.json) is read again, so the real
-        cleanup starts with everyone Test mode went through (and done.txt still rules out repeats)."""
-        dry = bool(self.cfg["dry_run"])
-        if self.st.get("queue_mtime") and self.st.get("queue_dry_run", dry) != dry:
-            self.log(f"Test mode switched {'on' if dry else 'off'}: the list starts again")
+    def restart_list_after_test_mode(self):
+        """Versions up to 0.1.0 had a Test mode: it only looked people up, so they left the working
+        list without reaching done.txt. A list worked on in Test mode is read again from the app's
+        list (queue.json), so nobody it went through is skipped (done.txt still rules out repeats)."""
+        if self.st.pop("queue_dry_run", False) and self.st.get("queue_mtime"):
+            self.log("Test mode was removed: the list starts again")
             self.st["queue_mtime"] = None
 
     def next_item(self):
@@ -339,8 +337,9 @@ class Engine:
                     return f"keep:{n} followers"
         return None
 
-    def execute(self, item, dry):
+    def execute(self, item):
         u, kind = item["u"], item["kind"]
+        dry = False                    # browser.py's look-up-only path, unused since Test mode was removed
         if kind == "unfollow":
             return self.ig.unfollow_everyone(u, dry) if item.get("even_mutual") else self.ig.unfollow(u, dry)
         if kind == "remove":
@@ -352,7 +351,6 @@ class Engine:
         return "error_unknown_kind"
 
     def perform(self, item):
-        dry = self.cfg["dry_run"]
         fresh = not getattr(self.ig, "d", None)
         self.ig.start()
         if fresh:
@@ -379,15 +377,14 @@ class Engine:
             self.save()
             return
         if res is None:
-            self.log(f"{'[DRY] ' if dry else ''}{kind} @{u} (since {item.get('since') or '?'})")
-            if not dry:
-                self.st["pending"] = {"u": u, "kind": kind, "at": self.clock()}
-                self.save()
-            res = self.execute(item, dry)
+            self.log(f"{kind} @{u} (since {item.get('since') or '?'})")
+            self.st["pending"] = {"u": u, "kind": kind, "at": self.clock()}
+            self.save()
+            res = self.execute(item)
             self.st.pop("pending", None)
         self.log(f"  -> {res}")
 
-        if u in self.st.get("redo", []) and (res in ("done", "dry") or res.startswith("skip")):
+        if u in self.st.get("redo", []) and (res == "done" or res.startswith("skip")):
             self.st["redo"].remove(u)
         if res == "done" and kind in LIST_KINDS:
             self.st.setdefault("last_done", {})["followers" if kind == "remove" else "following"] = {
@@ -413,10 +410,6 @@ class Engine:
             self.log(f"  limits: {sum(a > self.clock() - HOUR for a in self.st['actions'])} in the last 60 min "
                      f"(cap {self.pacer.hour_cap()}), {self.st['window']['stats'].get('actions', 0)} of "
                      f"{self.pacer.window_cap()} in this 24 h window, {len(q)} left")
-        elif res == "dry":
-            q.pop(0)
-            self.pacer.record_action("dry_" + kind)
-            self.pacer.after_action()
         elif res in ("skip_follows_you", "skip_you_follow_them"):
             q.pop(0)
             store.append_line(self.f("live_mutuals.txt"), f"{u}   # live check {fmt_ts(self.clock())}: {res}")
@@ -533,8 +526,11 @@ class Engine:
         self.st["alive_at"] = t
         self.uptime.mark(t)
         if os.path.exists(self.f("STOP")):
+            why = (store.read_text(self.f("STOP")) or "").strip()
             os.remove(self.f("STOP"))
-            self.log("stop requested")
+            self.stopping_for_update = why == "update"
+            self.log("stopping for an update: it carries on after it" if self.stopping_for_update
+                     else "stop requested")
             return None
         lf = self.f("LOGIN_IN_PROGRESS")
         if os.path.exists(lf):
@@ -566,19 +562,14 @@ class Engine:
                 self.check_human_fixed()
             self.set_status(f"waiting for you: {self.st.get('needs_human') or 'ok'}")
             return 60
-        self.restart_list_if_mode_changed()
+        self.restart_list_after_test_mode()
         self.load_queue_if_changed()
         item = self.next_item()
         if not item:
             if self.st.get("queue_mtime") and not self.st.get("finished_notified"):
                 self.st["finished_notified"] = True
                 self.st.save(force_queue=True)
-                if self.cfg["dry_run"]:
-                    self.notify.send("SlowUnfollow: Test mode finished",
-                                     "Everyone was looked up and nothing was clicked. Turn Test mode off "
-                                     "(Settings) to run the cleanup itself.", "good")
-                else:
-                    self.notify.send("SlowUnfollow: all done", "The cleanup queue is empty.", "good")
+                self.notify.send("SlowUnfollow: all done", "The cleanup queue is empty.", "good")
             self.set_status("nothing to do")
             self.idle_browser("nothing to do")
             return 600 if self.st.get("queue_mtime") else 60
@@ -608,7 +599,7 @@ class Engine:
         return 1
 
     def loop(self):
-        self.log(f"engine started for @{self.account} (dry_run={self.cfg['dry_run']})")
+        self.log(f"engine started for @{self.account} (SlowUnfollow {__version__})")
         while True:
             try:
                 s = self.step()
@@ -637,5 +628,6 @@ class Engine:
                 except Exception:
                     pass
         self.ig.quit()
-        self.set_status("stopped")
+        # after an update the app starts it again (it only leaves a status of exactly "stopped" alone)
+        self.set_status("paused for an update" if getattr(self, "stopping_for_update", False) else "stopped")
         self.st.save(force_queue=True)

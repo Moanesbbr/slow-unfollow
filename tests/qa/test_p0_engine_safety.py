@@ -1,7 +1,7 @@
 """P0: the engine never acts on the account when it shouldn't. Pretend Instagram + simulated clock.
 
-Claims checked (README "How it stays safe", engine.py's docstring, Settings → Test mode):
-- Test mode looks everything up and clicks nothing, for as long as it runs
+Claims checked (README "How it stays safe", engine.py's docstring):
+- after Test mode's removal (0.1.0), a list it went through runs in full, with no repeats
 - the keep list is re-read before every action, even mid-cleanup ("Your keep list wins, always")
 - every browser session is checked first: right account, Instagram in English; otherwise no click
 - two checks must agree: the download says the account qualifies, and a live check right before
@@ -42,73 +42,38 @@ class RecordingInstagram(FakeInstagram):
         return super().remove(u, dry, everyone)
 
 
-# ------------------------------------------------------------------------------------------ test mode
+# ------------------------------------------------------------------------------- after Test mode (0.1.0)
 
-class TestModeTests(QAEngineBase):
-    def test_a_week_of_test_mode_clicks_nothing_and_changes_nothing(self):
-        self.settings({"dry_run": True})
-        self.ig = self.make_ig(RecordingInstagram)
-        self.ig.requested = {f"req{i}" for i in range(40)}
-        self.ig.received = {f"asker{i}" for i in range(10)}
-        before = self.lists()
-        self.queue([item(u, "remove") for u in self.fans] + [item(u, "unfollow") for u in self.nfb] +
-                   [item(f"req{i}", "cancel_request") for i in range(40)] +
-                   [item(f"asker{i}", "accept_request") for i in range(5)] +
-                   [item(f"asker{i}", "decline_request") for i in range(5, 10)] +
-                   [item("mutual0", "remove", even_mutual=True), item("mutual1", "unfollow", even_mutual=True)])
-        eng = self.make()
-        self.run_for(eng, 7 * DAY)
-        self.assertEqual(self.ig.clicks, [], "Test mode clicked")
-        self.assertEqual(self.lists(), before, "Test mode changed the account")
-        dry = sum(v for k, v in eng.st["total"].items() if k.startswith("dry_"))
-        self.assertGreater(dry, 600, "Test mode didn't look much up in a week")
-        self.assertTrue(all(c[2] for c in self.ig.calls), "an action was called without dry=True")
-        self.assertEqual(read(store.file_in(ME, "done.txt")).count("removed"), 0)
-        self.assertNotIn("pending", eng.st, "a pending click was recorded in Test mode")
-        for line in read(store.file_in(ME, "days.log")).splitlines():  # the limits apply to look-ups too
-            if line.startswith("window"):
-                self.assertLessEqual(int(line.split("actions=")[1].split()[0]), 200)
+class AfterTestModeTests(QAEngineBase):
+    """Test mode was removed after 0.1.0. An account that had it on acts for real now, and nobody
+    Test mode went through is skipped or done twice."""
 
-    def test_switching_test_mode_off_starts_the_real_cleanup(self):
-        """README: 'start with Test mode, which looks everything up and clicks nothing'. Turning it
-        off afterwards should run the real cleanup of the same list."""
-        self.settings({"dry_run": True})
-        self.queue([item(u, "remove") for u in self.fans[:30]])
-        eng = self.make()
-        self.run_for(eng, DAY)                         # Test mode works through all 30
-        self.assertEqual(self.ig.clicks, [])
-        self.assertIn("SlowUnfollow: Test mode finished", [t for t, _, _ in eng.notify.sent])
-        self.assertNotIn("SlowUnfollow: all done", [t for t, _, _ in eng.notify.sent])
-        self.settings({"dry_run": False})              # Settings → Test mode off (the app only saves this)
-        self.run_for(eng, 2 * DAY)
-        self.assertEqual(sorted(self.clicked()), sorted(self.fans[:30]), "the real cleanup didn't run the list")
-        self.assertIn("SlowUnfollow: all done", [t for t, _, _ in eng.notify.sent])
-
-    def test_test_mode_switched_off_while_the_engine_was_stopped(self):
-        """The same, when the engine process starts again (PC restarted) after the switch."""
+    def test_an_old_test_mode_setting_acts_for_real(self):
         self.settings({"dry_run": True})
         self.queue([item(u, "remove") for u in self.fans[:10]])
         eng = self.make()
         self.run_for(eng, DAY)
-        eng.st.save(force_queue=True)
-        self.settings({"dry_run": False})
-        self.clock.sleep(HOUR)
-        self.run_for(self.make(), 2 * DAY)                # a new engine process
         self.assertEqual(sorted(self.clicked()), sorted(self.fans[:10]))
+        self.assertIn("SlowUnfollow: all done", [t for t, _, _ in eng.notify.sent])
 
-    def test_switching_test_mode_on_mid_cleanup_never_repeats_what_was_done(self):
+    def test_a_list_worked_on_in_test_mode_is_read_again(self):
+        """What 0.1.0 left behind: Test mode had looked people up and taken them off the working
+        list (not into done.txt). The new engine starts the list again, and repeats no one."""
         self.queue([item(u, "remove") for u in self.fans[:30]])
         eng = self.make()
         self.run_until(eng, lambda: len(self.ig.clicks) >= 5)
         done = set(self.clicked())
-        self.settings({"dry_run": True})
-        self.run_for(eng, DAY)
-        self.settings({"dry_run": False})
-        self.run_for(eng, 2 * DAY)
+        eng.st["queue"] = eng.st["queue"][20:]          # Test mode went through 20 more of them
+        eng.st["queue_dry_run"] = True
+        eng.st.save(force_queue=True)
+        self.clock.sleep(HOUR)
+        eng = self.make()                               # the new version starts
+        self.run_for(eng, 3 * DAY)
         clicked = self.clicked()
         self.assertEqual(len(clicked), len(set(clicked)), "someone was removed twice")
-        self.assertEqual(set(clicked), set(self.fans[:30]))
+        self.assertEqual(set(clicked), set(self.fans[:30]), "someone Test mode looked up was skipped")
         self.assertTrue(done <= set(clicked))
+        self.assertNotIn("queue_dry_run", eng.st)
 
 
 # ------------------------------------------------------------------------------------------ keep list

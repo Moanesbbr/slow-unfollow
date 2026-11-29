@@ -79,7 +79,7 @@ only during your active hours and while the PC is on.
   press Save. In Year by year, click someone you message a lot to open your chat with them.
 - The tray icon's dot is green while working, blue while resting, amber when paused, red when it
   needs you. It pauses by itself on any warning from Instagram (48 h after a block, then half
-  speed). **Test mode** in Settings looks everything up and clicks nothing.
+  speed).
 
 ## 4. Keep your lists fresh
 

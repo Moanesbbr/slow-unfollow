@@ -144,10 +144,10 @@ class DamagedFileTests(QAEngineBase):
 
     def test_damaged_settings_fall_back_to_the_defaults(self):
         with open(store.file_in(ME, "settings.json"), "w", encoding="utf-8") as fh:
-            fh.write('{"dry_run": tr')                 # cut off
+            fh.write('{"pace": "fa')                   # cut off
         from slowunfollow import config
         cfg = config.load(ME)
-        self.assertFalse(cfg["dry_run"])
+        self.assertEqual(cfg["pace"], "normal")
         self.assertEqual(cfg["limits"]["per_day"], [150, 200])
 
 

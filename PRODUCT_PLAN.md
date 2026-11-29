@@ -110,8 +110,10 @@ net followers per week. The newest export also refreshes the queue. Reminder eve
   locked out. Slow pace + real browser + no password is the point; the README says so.
 - Instagram changes its pages: read-only self-test at start, fail-safe stops (existing rule),
   quick releases. Contributors can fix selectors without touching the rules.
-- Distribution: GitHub Releases (PyInstaller build + Inno Setup installer). Unsigned builds trigger
-  SmartScreen; look at free signing for open-source projects (e.g. SignPath) later.
+- Distribution: GitHub Releases, the installer only (PyInstaller one-folder build + Inno Setup; no
+  portable build: start with Windows needs a fixed place). Unsigned builds trigger SmartScreen and
+  antivirus behaviour checks (Kaspersky killed a build that wrote a .vbs into Startup, 2026-11-29:
+  now a .lnk); free signing for open-source projects (SignPath) once the repo is public.
 
 ## 9. Build order
 
@@ -149,7 +151,11 @@ net followers per week. The newest export also refreshes the queue. Reminder eve
 
 **Phase 3: release**
 - [x] README with screenshots (demo data), docs/, Code of Conduct, Security, issue templates, CI workflow
-- [ ] Installer (PyInstaller + Inno Setup), signed releases, GitHub repo `slow-unfollow` with a clean history
+- [x] Installer (PyInstaller one-folder + Inno Setup, per user, start with Windows ticked) (2026-11-29)
+- [x] Updates from the app (GitHub latest release, SHA-256 checked, silent install), menu bar with
+      Help and feedback (pre-filled GitHub issues), Quit stops the cleanup, Test mode removed (2026-11-29)
+- [x] Release workflow: tag `v*` → tests, installer, draft release (2026-11-29)
+- [ ] Signed releases (SignPath Foundation once the repo is public), GitHub repo with a clean history
 
 **Phase 4: the rest of the download** (planned 2026-11-27, user's choices)
 
