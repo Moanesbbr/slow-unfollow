@@ -2,7 +2,7 @@
 
 All notable changes. Dates are YYYY-MM-DD.
 
-## [0.1.1] - unreleased
+## [0.1.1] - 2026-11-30
 
 ### Fixed
 - **No usage statistics.** Selenium Manager, which finds Chrome and fetches a matching ChromeDriver,
