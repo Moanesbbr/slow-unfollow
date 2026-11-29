@@ -2,9 +2,10 @@
 
 All notable changes. Dates are YYYY-MM-DD.
 
-## [0.1.0] - unreleased
+## [0.1.0] - 2026-11-30
 
-First public version (not yet released: waiting for live runs on test accounts).
+First public version: an early preview. Download `SlowUnfollow-setup.exe` from the release and run
+it; no Python or administrator rights needed.
 
 ### Added
 - Read Instagram's data download: both JSON shapes, multi-part zips, folders, Meta's broken text
