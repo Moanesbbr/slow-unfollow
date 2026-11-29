@@ -233,5 +233,28 @@ class UiTests(unittest.TestCase):
         g.deleteLater()
 
 
+
+@unittest.skipUnless(HAVE_QT, "PySide6 not installed")
+class ExitTests(unittest.TestCase):
+    def test_windows_left_open_are_deleted_before_the_exit_handlers(self):
+        """PySide6 6.12 crashed while Python exited with windows still alive (CI, 2026-11-29): the app
+        package deletes them first, before every atexit handler (PySide's own destroys the
+        QApplication). The package is imported before the QApplication exists, as in the tests."""
+        import subprocess
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        code = "\n".join([
+            "import atexit, shiboken6",
+            "from slowunfollow.app.widgets import Alert",
+            "from PySide6 import QtWidgets",
+            "app = QtWidgets.QApplication([])",
+            "keep = Alert(None, 'Stop', 'Sure?', [('ok', 'OK', 'primary')], number=5)",
+            "atexit.register(lambda: print('alive' if shiboken6.isValid(keep) else 'deleted'))"])
+        with tempfile.TemporaryDirectory() as home:
+            env = dict(os.environ, QT_QPA_PLATFORM="offscreen", SLOWUNFOLLOW_HOME=home)
+            r = subprocess.run([sys.executable, "-c", code], cwd=root, env=env, capture_output=True, timeout=120)
+        self.assertEqual(r.returncode, 0, r.stderr.decode(errors="replace")[-500:])
+        self.assertEqual(r.stdout.decode().strip(), "deleted")
+
+
 if __name__ == "__main__":
     unittest.main()
