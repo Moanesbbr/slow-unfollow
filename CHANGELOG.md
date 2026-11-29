@@ -2,6 +2,13 @@
 
 All notable changes. Dates are YYYY-MM-DD.
 
+## [0.1.1] - unreleased
+
+### Fixed
+- **No usage statistics.** Selenium Manager, which finds Chrome and fetches a matching ChromeDriver,
+  sent anonymous usage statistics (browser, Windows and Selenium version) to plausible.io each time
+  the cleanup started Chrome. The app now turns that off, as its "no telemetry" rule says.
+
 ## [0.1.0] - 2026-11-30
 
 First public version: an early preview. Download `SlowUnfollow-setup.exe` from the release and run

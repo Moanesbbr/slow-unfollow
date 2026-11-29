@@ -302,6 +302,9 @@ class Instagram:
     def start(self):
         if self.d:
             return
+        # Selenium Manager (it finds Chrome and fetches a matching ChromeDriver) otherwise sends usage
+        # statistics to plausible.io each time; the app has no telemetry, so it never does
+        os.environ["SE_AVOID_STATS"] = "true"
         from selenium import webdriver
         opts = webdriver.ChromeOptions()
         opts.add_argument(f"--user-data-dir={os.path.abspath(self.profile_dir)}")
