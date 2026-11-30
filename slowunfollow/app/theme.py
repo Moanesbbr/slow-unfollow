@@ -222,7 +222,7 @@ QMenuBar#topbar::item:selected, QMenuBar#topbar::item:pressed {{ background: {p[
 QPushButton#updatePill {{ background: {p['accent_soft']}; color: {p['accent']}; border: 1px solid {p['accent']};
     border-radius: 11px; padding: 2px 12px; margin: 2px 6px; font-weight: 600; }}
 QPushButton#updatePill:hover {{ background: {p['accent']}; color: {p['on_accent']}; }}
-QToolTip {{ background: {p['card']}; color: {p['text']}; border: 1px solid {p['line2']}; padding: 6px; border-radius: 6px; }}
+QFrame#updateBar {{ background: {p['accent_soft']}; border-top: 1px solid {p['accent']}; }}QToolTip {{ background: {p['card']}; color: {p['text']}; border: 1px solid {p['line2']}; padding: 6px; border-radius: 6px; }}
 QProgressBar {{ background: {p['line']}; border: none; border-radius: 3px; max-height: 6px; }}
 QProgressBar::chunk {{ background: {p['accent']}; border-radius: 3px; }}
 QSlider::groove:horizontal {{ height: 4px; background: {p['line2']}; border-radius: 2px; }}

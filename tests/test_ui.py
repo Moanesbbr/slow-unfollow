@@ -37,7 +37,7 @@ class UiTests(unittest.TestCase):
         from slowunfollow.app import preview
         from slowunfollow.app.main import NAV
         files = preview.render(os.path.join(self.tmp.name, "shots"), ("dark", "light"))
-        self.assertEqual(len(files), 2 * (len(NAV) + 2 + 6))   # pages, received requests, narrow sidebar, setup
+        self.assertEqual(len(files), 2 * (len(NAV) + 3 + 6))   # pages, received requests, update bar, narrow sidebar, setup
         for f in files:
             self.assertGreater(os.path.getsize(f), 10_000, os.path.basename(f))
 
@@ -61,6 +61,51 @@ class UiTests(unittest.TestCase):
         self.assertEqual(win.side.width(), 68)
         win.apply_theme("dark")
         self.assertIn(theme.PALETTES["dark"]["bg"], app.styleSheet())
+        win.deleteLater()
+
+    def test_update_bar(self):
+        """A new version: the bar at the bottom (not the top-bar button); × hides it for that version
+        only, the top-bar button takes over; up to date: neither."""
+        from PySide6 import QtWidgets
+        from slowunfollow import __version__
+        from slowunfollow.app import menus, preview, procs
+        from slowunfollow.app.context import Context
+        from slowunfollow.app.main import Window
+        import random
+        from unittest import mock
+        acc = preview.demo_account(os.path.join(self.tmp.name, "home"), random.Random(1))
+        QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+        self.addCleanup(mock.patch.stopall)
+        mock.patch.object(procs, "running_for", return_value=False).start()
+        win = Window(Context(acc))
+        win.show()
+        bar, pill = win.update_bar, win.updater.pill
+        self.assertFalse(bar.isVisible())
+        notes = "### Fixed\n- **Chrome starts again.** Details."
+        win.updater.offer({"version": "9.9.0", "notes": notes})
+        self.assertTrue(bar.isVisible())
+        self.assertFalse(pill.isVisible())
+        self.assertEqual(bar.title.text(), "SlowUnfollow 9.9.0 is out")
+        self.assertIn("Chrome starts again.", bar.detail.text())
+        self.assertIn(__version__, bar.detail.text())
+        bar.close_b.click()
+        self.assertFalse(bar.isVisible())
+        self.assertTrue(pill.isVisible())
+        self.assertEqual(pill.text(), "Update to 9.9.0")
+        self.assertEqual(win.ctx.app_settings().get("update_bar_hidden"), "9.9.0")
+        win.updater.offer({"version": "9.9.1", "notes": ""})            # the next version shows the bar again
+        self.assertTrue(bar.isVisible())
+        self.assertFalse(pill.isVisible())
+        self.assertEqual(bar.detail.text(), f"You have {__version__}.")
+        with mock.patch.object(menus, "UpdateDialog") as dlg, \
+                mock.patch.object(menus.updates, "installed", return_value=True):
+            win.updater.show_dialog(install=True)                    # the bar's Update
+            dlg.return_value.exec.assert_called_once()
+        win.updater._done(None, "")                                     # up to date
+        self.assertFalse(bar.isVisible())
+        self.assertFalse(pill.isVisible())
+        self.assertEqual(menus.headline("x **" + "a" * 200 + "**")[-1], "…")
+        win.hide()
         win.deleteLater()
 
     def test_full_download_pages_with_and_without_it(self):

@@ -4,6 +4,11 @@ All notable changes. Dates are YYYY-MM-DD.
 
 ## [0.1.2] - 2026-11-30
 
+### Added
+- **An update bar at the bottom of the window** when a new version is out: which version, what it
+  brings in one line, What's new, and **Update** (downloads and installs at once). × hides it for that
+  version; the small Update button in the top bar stays.
+
 ### Fixed
 - **The cleanup and the sign-in work again in the installed app.** 0.1.0 and 0.1.1 were built without
   some of the parts that start Chrome (the newest Selenium loads them in a way the build tool didn't

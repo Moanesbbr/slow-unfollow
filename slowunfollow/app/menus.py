@@ -1,5 +1,6 @@
-"""The window's top bar: File, View and Help menus, and an "Update to x.y.z" button at its right end
-when a new version is out (see updates.py).
+"""The window's top bar: File, View and Help menus; and when a new version is out (see updates.py), a
+bar along the bottom of the window with an Update button (hidden for that version with ×, an "Update
+to x.y.z" button at the top bar's right end takes over).
 
 Feedback and bug reports open a GitHub issue form with the text filled in: the user reads it and
 posts it themselves. The app sends nothing (no server: see the project rules)."""
@@ -8,6 +9,7 @@ from __future__ import annotations
 
 import os
 import platform
+import re
 import threading
 import time
 import urllib.error
@@ -17,6 +19,7 @@ from PySide6 import QtCore, QtGui, QtWidgets
 from PySide6.QtCore import Qt
 
 from .. import __version__, crashlog, store, updates
+from . import theme
 from .widgets import IconChip, Segmented, ask, button, label
 
 SITE = "https://slowunfollow.vercel.app"
@@ -184,13 +187,63 @@ def about(win):
 
 # ------------------------------------------------------------------------------------------ updates
 
+def headline(notes, limit=110):
+    """The first bold phrase of the release notes ("**The cleanup works again.**"), for the bar."""
+    m = re.search(r"\*\*(.+?)\*\*", notes or "")
+    text = m.group(1).strip() if m else ""
+    return text if len(text) <= limit else text[:limit - 1].rstrip() + "…"
+
+
+class UpdateBar(QtWidgets.QFrame):
+    """Along the bottom of the window while a new version is out: which one, what it brings, What's
+    new, Update (installs at once) and × (hides the bar for this version; the small button in the top
+    bar then stays as the reminder)."""
+
+    def __init__(self, win):
+        super().__init__()
+        self.win = win
+        self.setObjectName("updateBar")
+        self.setAttribute(Qt.WA_StyledBackground, True)
+        lay = QtWidgets.QHBoxLayout(self)
+        lay.setContentsMargins(16, 8, 10, 8)
+        lay.setSpacing(12)
+        lay.addWidget(IconChip("download", 0, 30))
+        self.title = label("", "rowTitle")
+        self.detail = label("", "muted", plain=True)
+        self.detail.setSizePolicy(QtWidgets.QSizePolicy.Ignored, QtWidgets.QSizePolicy.Preferred)   # never widens the window
+        lay.addWidget(self.title)
+        lay.addWidget(self.detail, 1)
+        lay.addWidget(button("What's new", "link", lambda: win.updater.show_dialog()))
+        lay.addWidget(button("Update", "primary", lambda: win.updater.show_dialog(install=True),
+                             "Download and install it now; SlowUnfollow opens again by itself"))
+        self.close_b = button("", "icon", self.dismiss, "Hide until the next version (the Update button "
+                                                         "stays in the top bar)")
+        self.close_b.setIconSize(QtCore.QSize(14, 14))
+        lay.addWidget(self.close_b)
+        self.restyle()
+        self.hide()
+
+    def restyle(self):
+        self.close_b.setIcon(QtGui.QIcon(theme.glyph_pixmap("close", theme.P["muted"], 14)))
+
+    def show_for(self, info):
+        self.title.setText(f"SlowUnfollow {info['version']} is out")
+        line = headline(info.get("notes"))
+        self.detail.setText(f"{line}  ·  you have {__version__}" if line else f"You have {__version__}.")
+        self.show()
+
+    def dismiss(self):
+        self.win.updater.dismiss_bar()
+
+
 class Updater(QtCore.QObject):
-    """Checks GitHub once a day (in a thread: the window never waits) and shows the update button."""
+    """Checks GitHub once a day (in a thread: the window never waits) and shows the bar at the bottom
+    (or, once that's hidden for this version, the small button in the top bar)."""
     _result = QtCore.Signal(object, str)              # (release or None, error text)
 
-    def __init__(self, win, pill):
+    def __init__(self, win, pill, bar):
         super().__init__(win)
-        self.win, self.pill = win, pill
+        self.win, self.pill, self.bar = win, pill, bar
         self.info = None
         self.busy = False
         self.manual = False
@@ -232,9 +285,7 @@ class Updater(QtCore.QObject):
             return
         self.win.ctx.set_app_setting("update_checked_at", time.time())
         if info and updates.is_newer(info["version"]):
-            self.info = info
-            self.pill.setText(f"Update to {info['version']}")
-            self.pill.show()
+            self.offer(info)
             told = self.win.ctx.app_settings().get("update_told")
             tray = getattr(QtWidgets.QApplication.instance(), "tray", None)
             if told != info["version"] and tray and not manual:
@@ -245,13 +296,33 @@ class Updater(QtCore.QObject):
         else:
             self.info = None
             self.pill.hide()
+            self.bar.hide()
             if manual:
                 ask(self.win, "You're up to date", f"SlowUnfollow {__version__} is the newest version.",
                     [("ok", "OK", "primary")], icon="check")
 
-    def show_dialog(self):
+    def offer(self, info):
+        """A newer version: the bar, unless it was hidden for this version (then the top-bar button)."""
+        self.info = info
+        self.pill.setText(f"Update to {info['version']}")
+        hidden = self.win.ctx.app_settings().get("update_bar_hidden") == info["version"]
+        if hidden:
+            self.bar.hide()
+        else:
+            self.bar.show_for(info)
+        self.pill.setVisible(hidden)
+
+    def dismiss_bar(self):
         if self.info:
-            UpdateDialog(self.win, self.info).exec()
+            self.win.ctx.set_app_setting("update_bar_hidden", self.info["version"])
+            self.offer(self.info)
+
+    def show_dialog(self, install=False):
+        if self.info:
+            dlg = UpdateDialog(self.win, self.info)
+            if install and updates.installed():
+                QtCore.QTimer.singleShot(0, dlg.install)      # the bar's Update: straight to downloading
+            dlg.exec()
 
 
 class UpdateDialog(QtWidgets.QDialog):

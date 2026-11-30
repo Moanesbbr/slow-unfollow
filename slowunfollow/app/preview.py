@@ -329,6 +329,14 @@ def _render(out, modes, acc, size, app_setup):
         win.grab().save(path)
         written.append(path)
         win.page("requests").set_view("sent")
+        win.nav.setCurrentRow(0)                          # a new version is out: the bar at the bottom
+        win.updater.offer({"version": "9.9.0", "notes": "### Fixed\n- **The cleanup starts faster after "
+                           "the PC wakes up.** More text."})
+        app.processEvents()
+        path = os.path.join(out, f"{mode}-00-home-update-bar.png")
+        win.grab().save(path)
+        written.append(path)
+        win.update_bar.hide()
         win.toggle_side()
         win.nav.setCurrentRow(0)
         app.processEvents()

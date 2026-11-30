@@ -101,9 +101,12 @@ class Window(QtWidgets.QWidget):
         self.setWindowIcon(make_icon("blue"))
         self.resize(1180, 800)
         self.setMinimumSize(980, 640)
-        root = QtWidgets.QHBoxLayout(self)
-        root.setContentsMargins(0, 0, 0, 0)
+        outer = QtWidgets.QVBoxLayout(self)              # menu bar, then sidebar + pages, then the update bar
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+        root = QtWidgets.QHBoxLayout()
         root.setSpacing(0)
+        outer.addLayout(root, 1)
         side = self.side = QtWidgets.QWidget()
         side.setObjectName("side")
         side.setAttribute(Qt.WA_StyledBackground, True)
@@ -157,8 +160,10 @@ class Window(QtWidgets.QWidget):
         self.stack = QtWidgets.QStackedWidget()
         root.addWidget(self.stack, 1)
         bar = menus.build(self, lambda: quit_all(self.ctx))     # File, View, Help across the top
-        root.setMenuBar(bar)
-        self.updater = menus.Updater(self, bar.update_button)
+        outer.setMenuBar(bar)
+        self.update_bar = menus.UpdateBar(self)                  # shown only while a new version is out
+        outer.addWidget(self.update_bar)
+        self.updater = menus.Updater(self, bar.update_button, self.update_bar)
         self.pages = {}
         self.onboarding = None
         self.build_pages()
@@ -279,6 +284,7 @@ class Window(QtWidgets.QWidget):
         self._brand_text()
         winframe.style(self)
         self._side_icons()
+        self.update_bar.restyle()
         for w in self.findChildren(QtWidgets.QWidget):
             w.update()
         self.tick()
