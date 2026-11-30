@@ -155,7 +155,9 @@ net followers per week. The newest export also refreshes the queue. Reminder eve
 - [x] Updates from the app (GitHub latest release, SHA-256 checked, silent install), menu bar with
       Help and feedback (pre-filled GitHub issues), Quit stops the cleanup, Test mode removed (2026-11-29)
 - [x] Release workflow: tag `v*` → tests, installer, draft release (2026-11-29)
-- [ ] Signed releases (SignPath Foundation once the repo is public), GitHub repo with a clean history
+- [ ] Signed releases. SignPath Foundation declined on 2026-11-30: not enough public visibility yet
+      (stars, forks, articles, independent mentions); reapply once those exist. Meanwhile: unsigned,
+      with "Verify the installer" (SHA-256) on the website. GitHub repo with a clean history
 
 **Phase 4: the rest of the download** (planned 2026-11-27, user's choices)
 
