@@ -199,7 +199,7 @@ class Setup(QtWidgets.QWidget):
         hl = QtWidgets.QHBoxLayout(self.how)
         hl.setContentsMargins(0, 0, 0, 0)
         hl.setSpacing(16)
-        hl.addWidget(VideoCard(), 5)
+        hl.addWidget(VideoCard("followers", open_page=lambda: open_url(DYI_URL)), 5)
         c, cl = card(spacing=14)
         for n, (head, text) in enumerate((
                 ("Open Instagram's download page", "Sign in if asked: it's Instagram's own site. Press "

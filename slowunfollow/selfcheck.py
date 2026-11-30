@@ -28,6 +28,8 @@ MODULES = [
     "PySide6.QtWidgets",
     "PySide6.QtGui",
     "PySide6.QtNetwork",
+    "PySide6.QtMultimedia",                 # the how-to videos and Memories' player
+    "PySide6.QtMultimediaWidgets",
     "slowunfollow.engine",
     "slowunfollow.updates",
     "slowunfollow.app.main",
@@ -60,6 +62,13 @@ def problems():
             out.append(f"Selenium Manager missing: {path}")
     except Exception as e:
         out.append(f"Selenium Manager: {type(e).__name__}: {e}")
+    try:
+        from .app import download_guide
+        for which in download_guide.VIDEOS:
+            if not os.path.isfile(download_guide.video_path(which)):
+                out.append(f"how-to video missing: {download_guide.video_path(which)}")
+    except Exception as e:
+        out.append(f"how-to videos: {type(e).__name__}: {e}")
     return out
 
 

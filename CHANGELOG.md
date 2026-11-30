@@ -4,6 +4,13 @@ All notable changes. Dates are YYYY-MM-DD.
 
 ## [Unreleased]
 
+### Added
+- **Two short how-to videos, played inside the app:** requesting only "Followers and following"
+  (setup's "Watch how it's done", the step-by-step dialog) and requesting the full download (the Year
+  by year, Messages, Memories and Security pages). Real screen recordings of Instagram's export page
+  with names, photos, email and password blurred; they replace the link to a YouTube video, so
+  nothing loads from the internet.
+
 ### Changed
 - **Setup follows Instagram's new export page** (Create export → Export to device → Customize
   information, Date range, Format → Start export), in the steps and in the animated walkthrough, and

@@ -108,6 +108,23 @@ class UiTests(unittest.TestCase):
         win.hide()
         win.deleteLater()
 
+    def test_how_to_videos_ship_and_open(self):
+        """Both recordings are in the app and the player dialog builds for each (no internet involved)."""
+        from PySide6 import QtWidgets
+        from slowunfollow.app import download_guide as dg
+        QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+        self.assertEqual(set(dg.VIDEOS), {"followers", "all"})
+        for which in dg.VIDEOS:
+            path = dg.video_path(which)
+            self.assertTrue(os.path.isfile(path), path)
+            self.assertGreater(os.path.getsize(path), 500_000, path)
+            dlg = dg.VideoDialog(None, which)
+            self.assertIn("JSON", dlg.findChildren(QtWidgets.QLabel)[1].text())
+            if dlg.player is not None:
+                self.assertTrue(dlg.player.source().toLocalFile().endswith(dg.VIDEOS[which][0]))
+            dlg.done(0)
+            dlg.deleteLater()
+
     def test_full_download_pages_with_and_without_it(self):
         """Year by year, Security and Memories explain how to unlock them until the full download is
         read, then show it; People's 'engage with' switch is off and unlockable without it."""

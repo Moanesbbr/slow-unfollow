@@ -24,3 +24,6 @@ slowunfollow-app = "slowunfollow.app.main:run"
 
 [tool.setuptools.packages.find]
 include = ["slowunfollow*"]
+
+[tool.setuptools.package-data]
+"slowunfollow.app" = ["media/*.mp4"]

@@ -93,7 +93,9 @@ def pyinstaller(icon, verfile):
            "--collect-submodules", "selenium.webdriver.chrome",
            "--collect-submodules", "selenium.webdriver.chromium",
            "--collect-submodules", "selenium.webdriver.common",
-           "--collect-submodules", "selenium.webdriver.remote"]
+           "--collect-submodules", "selenium.webdriver.remote",
+           # the how-to videos (app/media), played in the app
+           "--add-data", f"{os.path.join(ROOT, 'slowunfollow', 'app', 'media')}{os.pathsep}slowunfollow/app/media"]
     for m in EXCLUDES:
         cmd += ["--exclude-module", m]
     cmd.append(os.path.join(HERE, "launcher.py"))

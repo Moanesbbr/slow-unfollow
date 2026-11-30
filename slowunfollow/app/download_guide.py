@@ -5,6 +5,8 @@ stale when Instagram restyles its pages; the words match the buttons you'll read
 
 from __future__ import annotations
 
+import os
+
 from PySide6 import QtCore, QtGui, QtWidgets
 from PySide6.QtCore import QPointF, QRectF, Qt
 
@@ -13,7 +15,19 @@ from .theme import P, TONES
 from .widgets import _c, button, label
 
 SLIDE_MS = 5200
-VIDEO_URL = "https://www.youtube.com/watch?v=f7uGuV4Rsdw"      # "How To Download Data From Instagram"
+MEDIA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "media")
+# Screen recordings of Instagram's export page (2026-11), names, photos and email blurred.
+# which -> (file, title, the settings that matter)
+VIDEOS = {
+    "followers": ("export-followers-and-following.mp4", "How to get your follower list",
+                  "Create export → your account → Export to device → Customize information: only "
+                  "<b>Followers and following</b> → Date range <b>All time</b> → Format <b>JSON</b> → "
+                  "Start export. In a few minutes, Download it from the same page."),
+    "all": ("export-all-information.mp4", "How to get your full download",
+            "Create export → your account → Export to device → keep <b>All available information</b> → "
+            "Date range <b>All time</b> → Format <b>JSON</b> → Start export (Instagram may ask for your "
+            "password). It can take a few days; then Download every part."),
+}
 
 # (caption, kind of drawing)
 STEPS = [
@@ -361,19 +375,120 @@ class DownloadGuide(QtWidgets.QFrame):
             self.go(self.i)
 
 
+def video_path(which):
+    """The screen recording of Instagram's export page that ships with the app (personal details
+    blurred): "followers" (only Followers and following) or "all" (all available information)."""
+    return os.path.join(MEDIA, VIDEOS[which][0])
+
+
+class VideoDialog(QtWidgets.QDialog):
+    """Plays one of the recordings inside the app (Qt's own player: nothing loads from the internet),
+    with the settings that matter written beside it. If the player can't start, Windows' own player
+    opens the file instead."""
+
+    def __init__(self, parent, which, open_page=None):
+        super().__init__(parent)
+        _, title, points = VIDEOS[which]
+        self.which, self._handed_off = which, False
+        self.setWindowTitle(title)
+        self.resize(1000, 700)
+        lay = QtWidgets.QVBoxLayout(self)
+        lay.setContentsMargins(20, 18, 20, 18)
+        lay.setSpacing(10)
+        lay.addWidget(label(title, "h2"))
+        lay.addWidget(label(points, "muted", wrap=True))
+        self.player = None
+        try:
+            from PySide6 import QtMultimedia, QtMultimediaWidgets
+            self.video = QtMultimediaWidgets.QVideoWidget()
+            self.video.setMinimumHeight(360)
+            lay.addWidget(self.video, 1)
+            self.player = QtMultimedia.QMediaPlayer(self)
+            self.player.setVideoOutput(self.video)
+            self.player.setLoops(QtMultimedia.QMediaPlayer.Infinite)
+            self._playing_state = QtMultimedia.QMediaPlayer.PlayingState
+        except Exception:                             # no multimedia in this Qt: hand it to Windows
+            self.video = None
+        row = QtWidgets.QHBoxLayout()
+        row.setSpacing(8)
+        self.play_b = button("", "icon", self.toggle, "Play or pause (Space)")
+        self.seek = QtWidgets.QSlider(Qt.Horizontal)
+        self.time = label("", "small")
+        row.addWidget(self.play_b)
+        row.addWidget(self.seek, 1)
+        row.addWidget(self.time)
+        lay.addLayout(row)
+        foot = QtWidgets.QHBoxLayout()
+        foot.addWidget(button("Open in another player", "link", lambda: os.startfile(video_path(which))))
+        foot.addStretch(1)
+        foot.addWidget(button("Close", None, self.accept))
+        if open_page:
+            foot.addWidget(button("Open Instagram's download page", "primary", lambda: (open_page(), self.accept())))
+        lay.addLayout(foot)
+        if self.player is None:
+            for w in (self.play_b, self.seek, self.time):
+                w.hide()
+            return
+        self.player.positionChanged.connect(self._pos)
+        self.player.durationChanged.connect(lambda d: self.seek.setRange(0, d))
+        self.player.playbackStateChanged.connect(lambda _: self._icon())
+        self.seek.sliderMoved.connect(self.player.setPosition)
+        self.player.setSource(QtCore.QUrl.fromLocalFile(video_path(which)))
+        self._icon()
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        from . import winframe
+        winframe.style(self, hide_title=False)
+        if self.player:
+            self.player.play()
+        elif not self._handed_off:
+            self._handed_off = True
+            os.startfile(video_path(self.which))
+
+    def _icon(self):
+        playing = self.player and self.player.playbackState() == self._playing_state
+        self.play_b.setIcon(QtGui.QIcon(theme.glyph_pixmap("pause" if playing else "play", P["text"], 18)))
+
+    def _pos(self, ms):
+        if not self.seek.isSliderDown():
+            self.seek.setValue(ms)
+        self.time.setText(f"{ms // 60000}:{ms // 1000 % 60:02d} / {self.player.duration() // 60000}:"
+                          f"{self.player.duration() // 1000 % 60:02d}")
+
+    def toggle(self):
+        if self.player.playbackState() == self._playing_state:
+            self.player.pause()
+        else:
+            self.player.play()
+
+    def keyPressEvent(self, e):
+        if e.key() == Qt.Key_Space and self.player:
+            self.toggle()
+        else:
+            super().keyPressEvent(e)
+
+    def done(self, r):
+        if self.player:
+            self.player.stop()
+            self.player.setSource(QtCore.QUrl())
+        super().done(r)
+
+
 class VideoCard(QtWidgets.QFrame):
-    """A big, friendly "watch the video" tile. Opens the video in your browser (no player inside the
-    app: nothing from YouTube loads unless you click)."""
+    """A big, friendly "watch the video" tile: the screen recording, played inside the app."""
     clicked = QtCore.Signal()
 
-    def __init__(self, title="Watch how it's done", sub="A short video · opens on YouTube"):
+    def __init__(self, which="followers", title="Watch how it's done", sub="A 40-second video · plays here",
+                 open_page=None):
         super().__init__()
+        self.which, self.open_page = which, open_page
         self.title, self.sub = title, sub
         self.hover = False
         self.setMinimumSize(300, 190)
         self.setCursor(Qt.PointingHandCursor)
         self.setMouseTracking(True)
-        self.setToolTip(VIDEO_URL)
+        self.setToolTip(VIDEOS[which][1])
 
     def enterEvent(self, e):
         self.hover = True
@@ -385,8 +500,7 @@ class VideoCard(QtWidgets.QFrame):
 
     def mouseReleaseEvent(self, e):
         if e.button() == Qt.LeftButton:
-            from .pages import open_url
-            open_url(VIDEO_URL)
+            VideoDialog(self.window(), self.which, self.open_page).exec()
             self.clicked.emit()
 
     def paintEvent(self, _):
@@ -437,8 +551,7 @@ class GuideDialog(QtWidgets.QDialog):
         lay.setSpacing(12)
         lay.addWidget(DownloadGuide(), 1)
         row = QtWidgets.QHBoxLayout()
-        from .pages import open_url as _open
-        row.addWidget(button("Watch the video", "link", lambda: _open(VIDEO_URL)))
+        row.addWidget(button("Watch the video", "link", lambda: VideoDialog(self, "followers", open_page).exec()))
         row.addStretch(1)
         row.addWidget(button("Close", None, self.accept))
         row.addWidget(button("Open Instagram's download page", "primary", lambda: (open_page(), self.accept())))

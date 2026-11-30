@@ -85,9 +85,14 @@ class UnlockCard(QtWidgets.QFrame):
         row.addWidget(self.read_b)
         row.addWidget(button("Choose files…", slot=self.choose))
         row.addWidget(button("Request it on Instagram", "link", lambda: open_url(DYI_URL)))
+        row.addWidget(button("Watch how (video)", "link", self.watch))
         row.addStretch(1)
         lay.addLayout(row)
         self.parts = []
+
+    def watch(self):
+        from .download_guide import VideoDialog
+        VideoDialog(self.window(), "all", lambda: open_url(DYI_URL)).exec()
 
     def refresh(self):
         stale = activity.stale_sources(self.ctx.account) if self.ctx.account else []
