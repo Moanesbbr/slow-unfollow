@@ -2,6 +2,13 @@
 
 All notable changes. Dates are YYYY-MM-DD.
 
+## [Unreleased]
+
+### Fixed
+- **Import a newer download** no longer squashes its rows together when the page is taller than the
+  window: it scrolls. When your lists already come from the newest download, it says "Your lists are up
+  to date" instead of "Nothing here can be used".
+
 ## [0.1.5] - 2026-11-30
 
 ### Added

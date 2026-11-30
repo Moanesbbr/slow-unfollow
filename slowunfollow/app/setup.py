@@ -88,6 +88,12 @@ class Setup(QtWidgets.QWidget):
             row.addWidget(col, 1)
             row.addStretch(0)
             lay.addLayout(row, 1)
+            if name == "data":                     # downloads + how-to can be taller than the window: scroll
+                area = QtWidgets.QScrollArea()
+                area.setWidgetResizable(True)
+                area.setFrameShape(QtWidgets.QFrame.NoFrame)
+                area.setWidget(w)
+                w = area
             self.pages[name] = w
             self.stack.addWidget(w)
         self.timer = QtCore.QTimer(self)

@@ -130,8 +130,10 @@ class DownloadPicker(QtWidgets.QWidget):
             return self.isVisible()
         self.seen = key
         self.filling.emit()
-        for r in self.rows:
+        for r in self.rows:                       # out of the layout now, not when Qt gets round to deleting
             self.group.removeButton(r.radio)
+            self.list.removeWidget(r)
+            r.hide()
             r.deleteLater()
         self.rows, self.current = [], None
         if not found:
@@ -146,8 +148,10 @@ class DownloadPicker(QtWidgets.QWidget):
             QtWidgets.QApplication.restoreOverrideCursor()
         newest = max((d.date for d, i in zip(found, infos) if d.kind == "json" and i), default="")
         today = date.today()
+        tones = []
         for dl, info in zip(found, infos):
             usable, warning, tone = describe(dl, info, newest, have, account, self.first_run)
+            tones.append((usable, tone))
             bits = [_age(dl.date, today)]
             if info:
                 bits.append(f"{info['followers']:,} followers · {info['following']:,} following")
@@ -167,11 +171,16 @@ class DownloadPicker(QtWidgets.QWidget):
                            f"{n} Instagram downloads in your Downloads folder")
         self.sub.setText("Pick the one to read. The newest is ticked: older ones miss whoever followed or "
                          "unfollowed since." if n > 1 else "Check it's the right one, then read it.")
+        self.go.setVisible(bool(usable))
         if usable:
             self._pick(usable[0])
+        elif have and all(t == "muted" for _, t in tones):     # nothing newer than what's in use
+            self.title.setText("Your lists are up to date")
+            self.sub.setText(f"They come from your newest download, of {pretty_day(have)}. For fresher lists, get a "
+                             "new download from Instagram: the steps are below. It shows up here by itself.")
         else:
-            self.go.setText("Nothing here can be used")
-            self.go.setEnabled(False)
+            self.title.setText("Nothing here can be used")
+            self.sub.setText("Each download says why. Get a new one from Instagram: the steps are below.")
         self.show()
         return True
 

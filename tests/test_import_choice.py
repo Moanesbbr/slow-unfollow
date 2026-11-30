@@ -239,3 +239,42 @@ class ChromeScreens(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipUnless(HAVE_QT, "PySide6 not installed")
+class ImportStepScreen(unittest.TestCase):
+    """Settings → Import when the lists already come from the newest download (a real screenshot:
+    rows squashed together, "Nothing here can be used")."""
+
+    def test_up_to_date_and_rows_readable(self):
+        import random
+        from PySide6 import QtWidgets
+        from slowunfollow.app import preview
+        from slowunfollow.app.context import Context
+        from slowunfollow.app.setup import Setup
+        app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        home = os.path.join(tmp.name, "home")
+        set_home(self, home)
+        acc = preview.demo_account(home, random.Random(7))
+        have = Context(acc).snap.taken_at
+        found = [snapshot.Download(acc, have, ["a"], "json"), snapshot.Download(acc, "2026-01-02", ["b", "c"], "json")]
+        self.addCleanup(mock.patch.stopall)
+        mock.patch.object(Context, "downloads", lambda self: found).start()
+        mock.patch.object(Context, "download_summary", staticmethod(
+            lambda dl: {"followers": 9, "following": 8, "first": "2015-01-01", "range": ""})).start()
+        s = Setup(Context(acc), mode="import")
+        s.resize(1100, 640)                                     # shorter than the page: it scrolls
+        s.show()
+        s.scan_downloads()                                      # a rescan must not add the rows again
+        app.processEvents()
+        self.assertEqual(s.height(), 640)
+        self.assertEqual(s.picker.title.text(), "Your lists are up to date")
+        self.assertFalse(s.picker.go.isVisible())
+        rows = [r for r in s.picker.rows if r.isVisible()]
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(s.picker.list.count(), 2)
+        for r in rows:
+            self.assertGreaterEqual(r.height(), r.minimumSizeHint().height())
+        s.deleteLater()
