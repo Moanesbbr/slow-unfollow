@@ -2,7 +2,7 @@
 
 All notable changes. Dates are YYYY-MM-DD.
 
-## [Unreleased]
+## [0.1.4] - 2026-11-30
 
 ### Changed
 - **People says plainly who stays and who goes.** A tester picked "Keep only mutuals", saw mutuals under
@@ -26,6 +26,7 @@ All notable changes. Dates are YYYY-MM-DD.
   nothing. Rows now say "stays if 30,000+ followers (checked first)", and the summary says "up to N go".
 - **Every list shows that a name opens the profile:** an "open" icon after each @name, which turns into
   a link on hover; one click opens it on Instagram (double-click still works).
+- Help menu: **★ Star SlowUnfollow on GitHub**. Stars are how other people find it.
 
 ## [0.1.3] - 2026-11-30
 
