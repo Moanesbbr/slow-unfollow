@@ -187,14 +187,16 @@ class SimpleApp(Base):
         page.goal._pick("keep-mutuals")                                          # a change: Update shows again
         page.rebuild()
         self.assertTrue(page.apply_b.isVisibleTo(page))
-        self.assertEqual(page.apply_b.text(), "Update cleanup")
+        self.assertEqual(page.apply_b.text(), "Save and update cleanup")
         with mock.patch.object(people_mod, "ask", return_value="now") as ask, \
                 mock.patch.object(people_mod, "ensure_risk_accepted", return_value=True), \
                 mock.patch.object(people_mod.procs, "start_engine", return_value=("started", "")):
             page.apply()
-        title, text = ask.call_args_list[0].args[1:3]
+        title = ask.call_args_list[0].args[1]
         self.assertEqual(title, "Update your cleanup?")
-        self.assertIn("Before:", text)
+        from PySide6 import QtWidgets
+        recap = " ".join(lb.text() for lb in ask.call_args_list[0].kwargs["extra"].findChildren(QtWidgets.QLabel))
+        self.assertIn("Before this change:", recap)
         self.assertIsNotNone(ask.call_args_list[0].kwargs.get("number"))     # removals: the number is typed
 
     def test_filters_show_their_input_only_when_on(self):

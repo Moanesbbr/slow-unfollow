@@ -30,7 +30,7 @@ DEFAULTS = {
         "session_actions": [25, 60], "session_break_minutes": [20, 75],
         "daily_start_jitter_minutes": [0, 75], "daily_end_jitter_minutes": [0, 90],
         "light_day_chance": 0.18, "light_day_factor": [0.5, 0.8]},
-    "active_hours": ["08:00", "23:30"],
+    "active_hours": ["08:00", "02:00"],          # past midnight: many people are on Instagram late
     "adaptive_pace": {"enabled": True, "max_per_hour": 30, "half_life_days": 4, "learn_days": 28},
     "block_pause_hours": 48,
     "after_block_slowdown": {"factor": 0.5, "days": 3},
@@ -67,6 +67,8 @@ def load(account):
         except (OSError, ValueError):
             cfg = {}
     cfg.pop("dry_run", None)                    # Test mode, removed after 0.1.0
+    if cfg.get("active_hours") == ["08:00", "23:30"] and not cfg.get("active_hours_set"):
+        cfg["active_hours"] = list(DEFAULTS["active_hours"])   # the old default, never chosen: the new one (0.1.8)
     return merge(cfg, DEFAULTS)
 
 

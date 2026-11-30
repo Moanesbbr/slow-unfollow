@@ -85,9 +85,9 @@ class LimitsTests(EngineBase):
         for line in read(store.file_in(ME, "days.log")).splitlines():
             n = int(line.split("actions=")[1].split()[0])
             self.assertLessEqual(n, 200)                           # ...nor 200 in a 24 h window
-        for t in clicks:                                           # only inside active hours (08:00-23:30)
+        for t in clicks:                                           # only inside active hours (08:00-02:00)
             h = datetime.fromtimestamp(t)
-            self.assertTrue(h.hour >= 8 and (h.hour, h.minute) <= (23, 30), h)
+            self.assertTrue(h.hour >= 8 or (h.hour, h.minute) <= (2, 0), h)
         touched = {u for _, _, u in self.ig.clicks}
         self.assertFalse(touched & set(self.mutuals))              # mutuals never touched
         done = store.read_names(store.file_in(ME, "done.txt"))

@@ -241,3 +241,27 @@ def panel(width=330):
     area.setWidget(inner)
     return area, lay
 
+
+
+BIG_STEPS = [(10_000, "10k+"), (30_000, "30k+"), (100_000, "100k+"), (1_000_000, "1M+")]
+
+
+class FollowerPicker(Chips):
+    """'Big accounts' threshold as a few clear choices (a number box with a suffix was hard to edit).
+    value() / setValue() / valueChanged like a spin box, so it drops in where one was."""
+    valueChanged = QtCore.Signal(int)
+
+    def __init__(self, value=30_000):
+        super().__init__([(str(n), text) for n, text in BIG_STEPS], multi=False, per_row=4)
+        self.changed.connect(lambda: self.valueChanged.emit(self.value()))
+        self.setValue(value)
+
+    def value(self):
+        picked = self.checked()
+        return int(picked[0]) if picked else 30_000
+
+    def setValue(self, n):
+        """The nearest choice (an older saved value like 25,000 shows as 30k+)."""
+        n = int(n or 30_000)
+        best = min(BIG_STEPS, key=lambda s: abs(s[0] - n))[0]
+        self.set_checked([str(best)])

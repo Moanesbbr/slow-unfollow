@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from PySide6 import QtCore, QtWidgets
 
-from .filters import ToggleRow, inline, spin
+from .filters import FollowerPicker, ToggleRow, inline, spin
 from .widgets import card, label
 
 BIG_DEFAULT = 30_000
@@ -32,9 +32,9 @@ class KeepCard(QtWidgets.QWidget):
         grid.setHorizontalSpacing(28)
         grid.setVerticalSpacing(2)
         self.t_ver = ToggleRow("Verified accounts", "The blue badge. Checked on their profile right before acting.")
-        self.big = spin(BIG_DEFAULT, 100_000_000, 1000, suffix=" followers")
-        self.t_big = ToggleRow("Big accounts", "Stars, brands, media. Checked on their profile right before acting.",
-                               inline("at least", self.big))
+        self.big = FollowerPicker(BIG_DEFAULT)
+        self.t_big = ToggleRow("Big accounts", "Stars, brands, media: at least this many followers. Checked on "
+                               "their profile right before acting.", self.big)
         self.t_cf = ToggleRow("Close Friends")
         self.t_fav = ToggleRow("Favorites")
         self.t_req = ToggleRow("Followers you asked to follow", "Your request may still be accepted.")
@@ -54,7 +54,7 @@ class KeepCard(QtWidgets.QWidget):
         self.blockSignals(True)
         self.t_ver.set_on(s.get("keep_verified"))
         self.t_big.set_on(s.get("keep_min_followers"))
-        self.big.setValue(int(s.get("keep_min_followers") or BIG_DEFAULT))
+        self.big.setValue(s.get("keep_min_followers") or BIG_DEFAULT)
         self.t_cf.set_on(s.get("keep_close_friends"))
         self.t_fav.set_on(s.get("keep_favorites"))
         self.t_req.set_on(s.get("keep_requested"))

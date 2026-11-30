@@ -409,10 +409,33 @@ class Window(QtWidgets.QWidget):
                 page.quick_sent(0)
                 page.cancel_shown()
 
+    def _leave_people(self):
+        """Leaving People with choices that aren't saved while a cleanup runs: people thought the
+        cleanup had changed. Ask: save (the usual recap), discard, or stay. True = go on."""
+        people = self.pages.get("people")
+        if people is None or not people.dirty() or not workflow.items(self.ctx.account, workflow.CLEANUP):
+            return True
+        k = ask(self, "Save your changes?", "You changed who the cleanup keeps or acts on, but it still uses your "
+                "previous choices.", [("stay", "Stay", None), ("discard", "Discard changes", None),
+                                      ("save", "Save…", "primary")], icon="warn", color=3)
+        if k == "discard":
+            people.revert()
+            return True
+        if k == "save":
+            QtCore.QTimer.singleShot(0, people.apply)     # the recap; it goes to Home once saved
+        return False
+
     def _show(self, row):
         if row < 0 or not getattr(self, "ready", False) or not self.isVisible():
             return                                  # hidden in the tray: build nothing
         key = NAV[row][0]
+        keys = [k for k, _ in NAV]
+        if getattr(self, "_shown", None) == "people" and key != "people" and not self._leave_people():
+            self.nav.blockSignals(True)
+            self.nav.setCurrentRow(keys.index("people"))
+            self.nav.blockSignals(False)
+            return
+        self._shown = key
         page = self.page(key)
         self.stack.setCurrentWidget(page)
         try:

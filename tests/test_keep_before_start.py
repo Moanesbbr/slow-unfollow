@@ -102,7 +102,8 @@ class BeforeTheStart(unittest.TestCase):
         asked = []
 
         def fake_ask(parent, title, text, buttons, **k):
-            asked.append((text, [b[0] for b in buttons]))
+            recap = " ".join(lb.text() for lb in k["extra"].findChildren(QtWidgets.QLabel))
+            asked.append((recap, [b[0] for b in buttons]))
             return "keep"
         mock.patch.object(people_mod, "ensure_risk_accepted", return_value=True).start()
         mock.patch.object(people_mod, "ask", fake_ask).start()
@@ -110,7 +111,8 @@ class BeforeTheStart(unittest.TestCase):
         page.keep_sec.head.setChecked(False)
         page.apply()
         text, keys = asked[-1]
-        self.assertIn("Stay: everyone you starred, your mutuals", text)
+        self.assertIn("WHO STAYS", text)
+        self.assertIn("Your mutuals", text)
         self.assertIn("Famous accounts aren't kept", text)
         self.assertIn("keep", keys)
         start.assert_not_called()                               # "Keep famous accounts": nothing started
@@ -120,7 +122,7 @@ class BeforeTheStart(unittest.TestCase):
         text, keys = asked[-1]
         self.assertNotIn("Famous accounts aren't kept", text)
         self.assertNotIn("keep", keys)
-        self.assertIn("verified accounts", text)
+        self.assertIn("Verified accounts", text)
         page.deleteLater()
 
 

@@ -167,6 +167,9 @@ QFrame#option {{ background: {p['field']}; border: 1px solid {p['line']}; border
 QFrame#option:hover {{ border-color: {p['faint']}; }}
 QFrame#option[selected="true"] {{ background: {p['accent_soft']}; border: 2px solid {p['accent']}; }}
 QLabel#optionCount {{ color: {p['accent']}; font-weight: 700; font-size: 12px; }}
+QLabel#recapHead {{ color: {p['muted']}; font-size: 11px; font-weight: 700; letter-spacing: 1px; }}
+QLabel#recapWarn {{ color: {p['tones']['amber']}; font-weight: 600; }}
+QLabel#unsaved {{ color: {p['tones']['amber']}; font-weight: 600; }}
 QLabel#stepNumber {{ background: {p['accent_soft']}; color: {p['accent']}; border-radius: 11px; min-width: 22px;
     max-width: 22px; min-height: 22px; max-height: 22px; font-weight: 700; font-size: 12px;
     qproperty-alignment: AlignCenter; }}

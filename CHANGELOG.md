@@ -2,6 +2,22 @@
 
 All notable changes. Dates are YYYY-MM-DD.
 
+## [Unreleased]
+
+### Added
+- **Unsaved changes are said plainly on the People page.** When the choices on the left differ from the
+  ones the cleanup uses, the bar at the bottom says "Unsaved changes", with **Revert** and **Save and
+  update cleanup**. Switching something off and on again isn't a change. Leaving the page with unsaved
+  changes while a cleanup runs asks: Save, Discard changes, or Stay.
+- **A recap before the cleanup starts or changes:** what it does (how many to remove and unfollow, how
+  long, in which order), who stays (mutuals, stars, Close Friends... with counts; verified and big
+  accounts; a warning when famous accounts aren't kept), and which "Only these" filters narrow it.
+
+### Changed
+- **Big accounts** is picked from four choices (10k+, 30k+, 100k+, 1M+) instead of a number box.
+- **Active hours default to 08:00–02:00** (were 08:00–23:30). Settings that still had the old default
+  move to the new one; hours you set yourself stay. The daily limits don't change.
+
 ## [0.1.7] - 2026-11-30
 
 ### Added

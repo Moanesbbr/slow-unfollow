@@ -330,6 +330,7 @@ class SettingsPage(QtWidgets.QWidget):
 
     def _save_hours(self):
         self.ctx.cfg["active_hours"] = [self.start_t.time().toString("HH:mm"), self.end_t.time().toString("HH:mm")]
+        self.ctx.cfg["active_hours_set"] = True        # chosen here: kept even if it equals an old default
         self.ctx.save_cfg()
 
     def _boot(self, on):

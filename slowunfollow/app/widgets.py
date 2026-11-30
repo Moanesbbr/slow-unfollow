@@ -569,7 +569,7 @@ class Alert(QtWidgets.QDialog):
     """A centred card over a dimmed window: icon, title, text, buttons; optionally a number the user
     types to confirm (the main button unlocks when it matches). exec_key() returns the pressed key."""
 
-    def __init__(self, parent, title, text, buttons, icon="flag", color=0, number=None):
+    def __init__(self, parent, title, text, buttons, icon="flag", color=0, number=None, extra=None):
         super().__init__(parent)
         self.key = None
         self.number = number
@@ -597,6 +597,9 @@ class Alert(QtWidgets.QDialog):
         body.setAlignment(Qt.AlignHCenter)
         body.setMinimumWidth(380)
         lay.addWidget(body)
+        body.setVisible(bool(text))
+        if extra is not None:                      # e.g. the cleanup recap, under the text
+            lay.addWidget(extra)
         self.input = None
         if number is not None:
             # also as a line of its own: Qt hides the placeholder of a centred box while it has focus,
@@ -653,9 +656,10 @@ class Alert(QtWidgets.QDialog):
         return self.key
 
 
-def ask(parent, title, text, buttons, icon="flag", color=0, number=None):
-    """Show an Alert; returns the key of the pressed button (None when closed with Esc)."""
-    return Alert(parent, title, text, buttons, icon, color, number).exec_key()
+def ask(parent, title, text, buttons, icon="flag", color=0, number=None, extra=None):
+    """Show an Alert; returns the key of the pressed button (None when closed with Esc). `extra`: a
+    widget shown under the text."""
+    return Alert(parent, title, text, buttons, icon, color, number, extra).exec_key()
 
 
 def setting_row(title, hint, control):

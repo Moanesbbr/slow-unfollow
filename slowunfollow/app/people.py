@@ -19,7 +19,7 @@ from .. import engine, rules, session, workflow
 from ..snapshot import day
 from ..stats import follow_bursts
 from . import procs
-from .filters import Chips, OptionGroup, Section, ToggleRow, date_edit, inline, panel, spin
+from .filters import Chips, FollowerPicker, OptionGroup, Section, ToggleRow, date_edit, inline, panel, spin
 from .pages import ensure_risk_accepted
 from .keep_card import kept_summary
 from .people_data import days_left, goal_counts, people_rows
@@ -194,6 +194,8 @@ class PeoplePage(QtWidgets.QWidget):
         bl.setContentsMargins(16, 12, 12, 12)
         self.summary = label("", wrap=True)
         bl.addWidget(self.summary, 1)
+        self.revert_b = button("Revert", None, self.revert)         # back to the saved choices
+        bl.addWidget(self.revert_b)
         self.apply_b = button("Start cleanup", "primary", self.apply)
         bl.addWidget(self.apply_b)
         right.addWidget(bar)
@@ -222,9 +224,9 @@ class PeoplePage(QtWidgets.QWidget):
         self.keywords.setPlaceholderText("travel, mycompany, …")
         self.t_kw = sec.add(ToggleRow("Names with these words", "", self.keywords))
         self.t_ver = sec.add(ToggleRow("Verified accounts", "Checked on their profile right before acting."))
-        self.big = spin(10000, 100_000_000, 1000, suffix=" followers")
-        self.t_big = sec.add(ToggleRow("Big accounts", "Checked on their profile right before acting.",
-                                       inline("at least", self.big)))
+        self.big = FollowerPicker()
+        self.t_big = sec.add(ToggleRow("Big accounts", "With at least this many followers. Checked on their "
+                                       "profile right before acting.", self.big))
         lay.addWidget(sec)
 
         sec = Section("Only these", open_=False)
@@ -281,7 +283,7 @@ class PeoplePage(QtWidgets.QWidget):
         self.keywords.setText(", ".join(s["keep_keywords"] or []))
         self.t_ver.set_on(s["keep_verified"])
         self.t_big.set_on(s["keep_min_followers"])
-        self.big.setValue(int(s["keep_min_followers"] or 10000))
+        self.big.setValue(s["keep_min_followers"] or 30_000)
         self.t_bot.set_on(s["only_bot_like"])
         self.t_wave.set_on(s.get("only_waves"))
         has_act = bool(self.ctx.activity)
@@ -358,6 +360,24 @@ class PeoplePage(QtWidgets.QWidget):
         self.changed = True
         self.rebuild()
 
+    def dirty(self):
+        """The choices on the left differ from the saved ones (the ones the cleanup uses). Compared,
+        not just "touched": switching something off and on again isn't a change."""
+        if self.settings is None:
+            return False
+        saved = dict(rules.DEFAULTS)
+        saved.update(self.ctx.cfg["rules"])
+        return any(self.settings.get(k, v) != saved.get(k, v) for k, v in rules.DEFAULTS.items()
+                   if k != "cancel_requests")
+
+    def revert(self):
+        """Back to the saved choices."""
+        self.settings = copy.deepcopy(self.ctx.cfg["rules"])
+        self.settings["cancel_requests"] = False
+        self.load_panel()
+        self.changed = False
+        self.rebuild()
+
     # ---- data
     def refresh(self):
         if not self.ctx.snap:
@@ -395,19 +415,23 @@ class PeoplePage(QtWidgets.QWidget):
         current = workflow.items(acc, workflow.CLEANUP)
         running = workflow.active(acc) == workflow.CLEANUP and bool(current)
         waiting_on_requests = workflow.active(acc) == workflow.REQUESTS and bool(workflow.items(acc, workflow.REQUESTS))
-        if self.changed or not current:
+        dirty = self.dirty()
+        if dirty or not current:
             parts = [f"<b>{c[k]:,}</b> to {w}" for k, w in (("remove", "remove"), ("unfollow", "unfollow")) if c.get(k)]
             text = (" · ".join(parts) + f" · about {days_left(n, ctx.cfg)} days, only while your PC is on") if n else                 "Nobody to unfollow or remove with these choices."
-            if self.changed and current:
-                text += f"  ·  <span style='color:{TONES['amber']}'>changed, not applied yet</span>"
+            if dirty:                                   # people forgot to press Update: say it plainly
+                text = (f"<span style='color:{TONES['amber']}'><b>● Unsaved changes.</b> "
+                        + ("The cleanup still uses your previous choices." if current else
+                           "They're saved when you start the cleanup.") + "</span><br>" + text)
         else:
             left = len(current)
             text = (f"The cleanup is running · <b>{left:,}</b> left" if running else
                     f"The cleanup waits while the requests run · <b>{left:,}</b> left")
             text += " · change anything on the left to update it"
         self.summary.setText(text)
-        self.apply_b.setText("Update cleanup" if current else "Start cleanup")
-        self.apply_b.setVisible(bool(n) and (self.changed or not current))
+        self.apply_b.setText("Save and update cleanup" if current else "Start cleanup")
+        self.apply_b.setVisible(bool(n) and (dirty or not current))
+        self.revert_b.setVisible(dirty)
         self.waiting_on_requests = waiting_on_requests
 
     def show_part(self, part):
@@ -457,33 +481,26 @@ class PeoplePage(QtWidgets.QWidget):
         if other not in (None, acc):             # another account, or another data folder's engine
             QtWidgets.QMessageBox.warning(self, "SlowUnfollow", procs.start_engine(acc)[1])
             return
+        from .recap import Recap, recap_lines
         now = Counter(a.kind for a in acts)
         current = workflow.items(acc, workflow.CLEANUP)
-        before = Counter(i["kind"] for i in current)
-        after = f"{now['remove']:,} to remove · {now['unfollow']:,} to unfollow"
-        if current:
-            title = "Update your cleanup?"
-            text = (f"Before: {before['remove']:,} to remove · {before['unfollow']:,} to unfollow.\n"
-                    f"Now: {after}.\n\nWhat's done stays done, and everyone you starred stays.")
-        else:
-            title = "Start the cleanup?"
-            text = f"{after}, about {days_left(len(acts), ctx.cfg)} days, only while your PC is on."
-        bits, famous_unkept = kept_summary(self.settings)       # asked about a lot: say it before it starts
-        text += "\n\nStay: everyone you starred, your mutuals" + "".join(f", {b}" for b in bits) + "."
-        if famous_unkept:
-            text += ("\nFamous accounts aren't kept. To keep them, turn on Verified accounts or Big accounts under "
-                     "Always keep.")
+        before = Counter(i["kind"] for i in current) if current else None
+        title = "Update your cleanup?" if current else "Start the cleanup?"
+        # the recap: what it does, who stays, which filters narrow it (asked about a lot: said before it starts)
+        recap = Recap(recap_lines(self.plan, self.settings, ctx.cfg, before))
+        famous_unkept = kept_summary(self.settings)[1]
+        notes = []
         if now["remove"]:
-            text += f"\n\nRemovals can't be undone: type {now['remove']} to confirm."
+            notes.append("Removals can't be undone.")
         if self.waiting_on_requests:
-            text += "\n\nThe requests are running right now. Switch to the cleanup, or run it after them?"
+            notes.append("The requests are running right now. Switch to the cleanup, or run it after them?")
             buttons = [("no", "Cancel", None), ("after", "After the requests", None), ("now", "Switch now", "primary")]
         else:
             buttons = [("no", "Cancel", None), ("now", "Update cleanup" if current else "Start cleanup", "primary")]
         if famous_unkept:
             buttons.insert(1, ("keep", "Keep famous accounts", None))
-        choice = ask(self, title, text, buttons, icon="sync" if current else "play", color=0,
-                     number=now["remove"] or None)
+        choice = ask(self, title, " ".join(notes), buttons, icon="sync" if current else "play", color=0,
+                     number=now["remove"] or None, extra=recap)
         if choice == "keep":
             self.show_keep()
             return
