@@ -132,6 +132,9 @@ class UiTests(unittest.TestCase):
         self.assertIn(" stay", page.stay_go.stay.head.text())
         self.assertIn("mutual", page.stay_go.stay.text.text())
         self.assertTrue(page.goal.cards["keep-mutuals"].count.text().endswith(" go"))
+        asof = page.stay_go.asof.text()                # a snapshot, checked live before acting
+        self.assertIn(f"your download of {page.ctx.snap.taken_at}", asof)
+        self.assertIn("skips anyone who follows you now", asof)
         # no "All" / "Goes" tab mixing kinds: each chip is one kind, and it opens on one that has people
         self.assertEqual(list(page.list.chips), ["unfollow", "remove", "kept", "done", "left"])
         self.assertEqual(page.list.chips["left"].text().split("  ")[0], "Unfollowed you")

@@ -122,6 +122,14 @@ class StayGoSummary(QtWidgets.QFrame):
         lay.addLayout(row)
         self.bar = SplitBar()
         lay.addWidget(self.bar)
+        # the list is a snapshot; Instagram moves on. Say so, and say what protects against it.
+        self.asof = label("", "small", wrap=True)
+        lay.addWidget(self.asof)
+
+    def set_snapshot(self, taken_at):
+        when = f"your download of {taken_at}" if taken_at else "your download"
+        self.asof.setText(f"From {when}; Instagram may have changed since. Right before each unfollow or removal, "
+                          "SlowUnfollow checks your lists on Instagram and skips anyone who follows you now.")
 
     def set(self, rows):
         kept = [r for r in rows if r.get("cat") == "kept"]
@@ -372,6 +380,7 @@ class PeoplePage(QtWidgets.QWidget):
                 if r["cat"] != "request"]
         self.list.set_rows(rows)
         self.stay_go.set(rows)
+        self.stay_go.set_snapshot(ctx.snap.taken_at)
         bar.setValue(pos)
         if ctx.activity:                               # how many people the "engage with" switch covers
             from ..activity import last_engaged

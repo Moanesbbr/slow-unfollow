@@ -65,7 +65,17 @@ class PlainWords(Base):
         safe.add("star_me")
         plan = rules.build_plan(snap, {"preset": "keep-mutuals"}, safe, set())
         rows = {r["u"]: r for r in pd.people_rows(snap, plan, [("done1", "Removed", 1, None)], safe, old)}
-        from slowunfollow.app.people_data import live_note
+        from slowunfollow.app.people_data import live_note, read_done
+        # someone the download said doesn't follow back, but the live check found in the Followers list
+        import tempfile
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        p = os.path.join(d.name, "done-live.txt")
+        with open(p, "w", encoding="utf-8") as fh:
+            fh.write("friend.x   # kept (mutual now: skip_follows_you) 2026-11-30 10:00\n"
+                     "other.y   # kept (25000 followers) 2026-11-30 10:05\n")
+        self.assertEqual([(u, pill) for u, pill, _, _ in read_done(p)],
+                         [("friend.x", "Follows you now"), ("other.y", "Kept")])
         self.assertEqual(live_note(["followers<30000"]), " · stays if 30,000+ followers (checked first)")
         self.assertEqual(live_note(["not_verified", "followers<5000"]),
                          " · stays if verified or 5,000+ followers (checked first)")

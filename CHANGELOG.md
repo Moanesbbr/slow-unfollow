@@ -2,6 +2,16 @@
 
 All notable changes. Dates are YYYY-MM-DD.
 
+## [Unreleased]
+
+### Changed
+- **People says the list is a snapshot.** A tester saw "doesn't follow you back" for someone who
+  follows her: they followed after her download was made. Under the stay/go summary: "From your
+  download of …; Instagram may have changed since. Right before each unfollow or removal, SlowUnfollow
+  checks your lists on Instagram and skips anyone who follows you now." (It always did; now it says so.)
+- Someone the live check keeps because they follow you now shows as **Follows you now** in Done and on
+  Home, instead of a plain "Kept".
+
 ## [0.1.4] - 2026-11-30
 
 ### Changed

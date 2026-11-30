@@ -13,7 +13,9 @@ from ..words import plural
 
 # done.txt note -> (pill, colour)
 VERBS = [("removed", "Removed", 1), ("unfollowed", "Unfollowed", 5), ("cancelled", "Cancelled", 3),
-         ("accepted", "Accepted", 4), ("declined", "Declined", "muted"), ("kept", "Kept", 4),
+         ("accepted", "Accepted", 4), ("declined", "Declined", "muted"),
+         ("kept (mutual now", "Follows you now", 4),       # the live check caught a stale download
+         ("kept", "Kept", 4),
          ("nothing to do", "Skipped", "muted")]
 KEEP_WORDS = {
     "mutual": "You follow each other", "close friend": "Close friend", "favorite": "Favorite",
