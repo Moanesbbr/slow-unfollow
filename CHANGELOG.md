@@ -2,7 +2,30 @@
 
 All notable changes. Dates are YYYY-MM-DD.
 
-## [Unreleased]
+## [0.1.5] - 2026-11-30
+
+### Added
+- **Start over** (Settings, at the bottom): removes everything SlowUnfollow saved on this PC (your lists,
+  the cleanup and its history, stars, settings, logs, Start with Windows and the Instagram sign-in) and
+  opens the app as if just installed. Nothing on Instagram changes. Replaces "Delete everything for this
+  account".
+- **Google Chrome missing?** The sign-in screens say so up front, with a button to Google's download
+  page, and notice by themselves once it's installed.
+- **While Chrome opens**, the whole window is blurred with a spinner and says what it's waiting for, until
+  the Chrome window is on your screen.
+
+### Fixed
+- **Choosing your download.** A tester had an older download (June) next to the new one, and the setup
+  screen listed the oldest first. Now every download in Downloads is one row, newest first and ticked,
+  with its date, how many followers / following and how far back it goes; an older one says so, and ones
+  that can't be used say why (HTML format, older than your lists, another account). Files from two
+  different downloads are never read together any more (their lists used to be merged), and a download
+  older than your lists is refused instead of reported as imported.
+- **Only one SlowUnfollow at a time.** Starting it again while it was still opening (a second click, or
+  Start with Windows plus a click) could open two or three copies, each with its own tray icon.
+- **"Sign in" showing while you're signed in.** Closing the sign-in window quickly no longer counts as
+  signed out, the cleanup now records each time it finds you signed in, and Settings shows a quiet "Sign
+  in again" instead of a call to action.
 
 ### Changed
 - **People says the list is a snapshot.** A tester saw "doesn't follow you back" for someone who
