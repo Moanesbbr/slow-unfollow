@@ -2,7 +2,7 @@
 
 All notable changes. Dates are YYYY-MM-DD.
 
-## [Unreleased]
+## [0.1.7] - 2026-11-30
 
 ### Added
 - **Instagram in French.** The cleanup now reads Instagram's buttons in French as well as English, so
