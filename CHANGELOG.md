@@ -21,6 +21,9 @@ All notable changes. Dates are YYYY-MM-DD.
 - **A star says what it did:** "@name is starred: SlowUnfollow will never unfollow, remove or cancel
   them. They're under Stays now." (with a link there); their row says "Starred: never unfollowed or
   removed", and the star explains itself on hover.
+- **"Big accounts" and "Verified accounts" show on the list.** The download has no follower counts, so
+  these are checked on the profile right before acting, and the list used to look as if the switch did
+  nothing. Rows now say "stays if 30,000+ followers (checked first)", and the summary says "up to N go".
 - **Every list shows that a name opens the profile:** an "open" icon after each @name, which turns into
   a link on hover; one click opens it on Instagram (double-click still works).
 

@@ -65,6 +65,11 @@ class PlainWords(Base):
         safe.add("star_me")
         plan = rules.build_plan(snap, {"preset": "keep-mutuals"}, safe, set())
         rows = {r["u"]: r for r in pd.people_rows(snap, plan, [("done1", "Removed", 1, None)], safe, old)}
+        from slowunfollow.app.people_data import live_note
+        self.assertEqual(live_note(["followers<30000"]), " · stays if 30,000+ followers (checked first)")
+        self.assertEqual(live_note(["not_verified", "followers<5000"]),
+                         " · stays if verified or 5,000+ followers (checked first)")
+        self.assertEqual(live_note([]), "")
         self.assertEqual((rows["fan1"]["cat"], rows["fan1"]["pill"]), ("remove", "Will remove"))
         self.assertEqual((rows["nofb"]["cat"], rows["nofb"]["pill"]), ("unfollow", "Will unfollow"))
         self.assertEqual(rows["anna"]["sub"], "You follow each other")

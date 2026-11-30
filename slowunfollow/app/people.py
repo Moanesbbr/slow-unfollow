@@ -137,11 +137,15 @@ class StayGoSummary(QtWidgets.QFrame):
         self.stay.text.setText(dot(green) + (", ".join(x for x in (
             f"{mutual:,} {plural(mutual, 'mutual')}" if mutual else "",
             f"{other:,} kept by your choices and stars" if other else "") if x) or "Nobody is kept"))
-        self.go_.head.setText(f"{unf + rem:,} go")
+        live = any(r.get("live") for r in rows if r.get("cat") in ("unfollow", "remove"))
+        self.go_.head.setText(f"up to {unf + rem:,} go" if live else f"{unf + rem:,} go")
         self.go_.text.setText(" &nbsp;".join(x for x in (
             f"{dot(c_unf)}{unf:,} you unfollow" if unf else "",
             f"{dot(c_rem)}{rem:,} {plural(rem, 'follower')} removed" if rem else "")
             if x) or "Nobody, with these choices")
+        if live:                                        # big / verified: only known on the profile itself
+            self.go_.text.setText(self.go_.text.text() + "<br>big or verified accounts are checked on their "
+                                  "profile first, and stay")
         self.bar.set([(len(kept), green), (unf, c_unf), (rem, c_rem)])
 
 

@@ -105,9 +105,22 @@ def action_row(a, starred=False, sent_ts=None):
     else:
         return {"u": a.username, "sub": f"Request you sent · {waiting(sent_ts)}", "pill": "Cancel request",
                 "tone": 3, "cat": "request", "star": starred, "can_star": True}
-    return {"u": a.username, "sub": sub + _since(a.since), "pill": pill, "tone": tone,
+    return {"u": a.username, "sub": sub + _since(a.since) + live_note(getattr(a, "live_checks", ())),
+            "pill": pill, "tone": tone,
             "cat": {"remove": "remove", "unfollow": "unfollow"}.get(a.kind, "request"),
-            "star": starred, "can_star": True}
+            "star": starred, "can_star": True, "live": bool(getattr(a, "live_checks", ()))}
+
+
+def live_note(checks):
+    """The download has no follower counts or badges: "Big accounts" and "Verified accounts" are checked
+    on the profile right before acting. Say so on the row, or it looks like the switch did nothing."""
+    bits = []
+    for c in checks or ():
+        if c == "not_verified":
+            bits.append("verified")
+        elif c.startswith("followers<"):
+            bits.append(f"{int(c.split('<', 1)[1]):,}+ followers")
+    return f" · stays if {' or '.join(bits)} (checked first)" if bits else ""
 
 
 def engagement_text(act, u):
