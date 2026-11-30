@@ -19,7 +19,8 @@ Safety rules (from the original bot, kept as they are):
 - two clicks in a row with no visible effect = a silent block; a block = long pause + half speed
 - login page / security check / wrong account signed in = stop and ask the user (never solved here)
 - every new browser session is checked before its first action: signed in as this account, and
-  Instagram shown in English (the checks read English button texts); otherwise stop and ask
+  Instagram shown in a language the checks read (English, French: browser.WORDS); otherwise stop
+  and ask
 - after the PC was off for 10+ minutes: close the stale browser, wait 2–7 minutes
 """
 
@@ -381,7 +382,8 @@ class Engine:
             if r:
                 self.log(f"session check: {r}; nothing clicked")
                 return self.handle_trouble(r, item)
-            self.log(f"session check ok: signed in as @{self.account}, Instagram in English")
+            self.log(f"session check ok: signed in as @{self.account}, Instagram in "
+                     f"{getattr(self.ig, 'lang', '') or 'en'}")
             from .session import confirm
             confirm(self.account)               # the app's "Sign in" button goes away if it showed
         if item["kind"] in LIST_KINDS and self.run_sanity(item) == "stop":
@@ -497,9 +499,10 @@ class Engine:
                     "challenge": "Instagram wants a security check. Open SlowUnfollow and press \"Sign in to Instagram\" to do it",
                     "other_account": f"The browser is signed in to a different Instagram account, not @{self.account}. "
                                      "Open SlowUnfollow and press \"Sign in to Instagram\"",
-                    "language": f"Instagram is shown in another language ({getattr(self.ig, 'lang', '') or '?'}) and "
-                                "SlowUnfollow reads Instagram's English buttons. On instagram.com open Settings → "
-                                "Language and choose English; SlowUnfollow checks again every few minutes"}[kind]
+                    "language": f"Instagram is shown in a language SlowUnfollow can't read yet "
+                                f"({getattr(self.ig, 'lang', '') or '?'}): it reads Instagram's buttons in English "
+                                "and French. On instagram.com open Settings → Language and choose English or "
+                                "Français; SlowUnfollow checks again every few minutes"}[kind]
             self.notify.send("SlowUnfollow needs you", what + ". It waits until then.", "urgent")
         self.warn(f"trouble {kind} (screenshot {shot})")
 

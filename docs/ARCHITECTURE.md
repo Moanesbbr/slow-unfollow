@@ -53,7 +53,7 @@ flowchart TB
 
 1. **You choose.** You see everyone first and star who stays; removals need a typed count.
 2. **Keep list (stars) and done list**, re-read before every action.
-3. **Session check** each time the browser starts: the right account, Instagram in English.
+3. **Session check** each time the browser starts: the right account, Instagram in English or French.
 4. **Live check** right before each click (still not following back? still a follower? still requested?).
 5. **Verification** right after each click, and two unverified clicks in a row = a silent block.
 6. **Self-test** every 10 actions: known mutuals found, last removal still gone.
@@ -61,7 +61,7 @@ flowchart TB
 
 ## When Instagram changes its pages
 
-All page knowledge is in `browser.py`: the JavaScript snippets at the top (`JS_*`) and the English
-button texts they look for. The rule for every change there: **if it can't find exactly what it
+All page knowledge is in `browser.py`: the JavaScript snippets at the top (`JS_*`) and the button
+texts they look for, per language (`WORDS`: English, French). The rule for every change there: **if it can't find exactly what it
 expects, it clicks nothing** and returns an `error_*` / `unknown` result; three in a row pause the
 engine for an hour. Contributors can fix a selector without touching the engine or its rules.

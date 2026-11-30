@@ -97,10 +97,19 @@ class SessionCheckTests(BrowserBase):
     def test_right_account_in_english_goes_on(self):
         for lang in ("en", "en-us", "en-gb", ""):
             with self.subTest(lang=lang):
-                self.assertIsNone(self.check({"user": ME}, lang)[0])
+                r, ig = self.check({"user": ME}, lang)
+                self.assertIsNone(r)
+                self.assertIs(ig.w, browser.WORDS["en"])
+
+    def test_french_goes_on_with_the_french_words(self):
+        for lang in ("fr", "fr-fr", "fr-ca"):
+            with self.subTest(lang=lang):
+                r, ig = self.check({"user": ME}, lang)
+                self.assertIsNone(r)
+                self.assertIs(ig.w, browser.WORDS["fr"])
 
     def test_any_other_language_stops(self):
-        for lang in ("fr", "ar", "es", "de-de", "pt-br"):
+        for lang in ("ar", "es", "de-de", "pt-br"):
             with self.subTest(lang=lang):
                 r, ig = self.check({"user": ME}, lang)
                 self.assertEqual(r, "language")

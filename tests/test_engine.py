@@ -187,14 +187,14 @@ class SafetyTests(EngineBase):
         self.assertIsNone(eng.st["needs_human"])
         self.assertGreater(len(self.ig.clicks), 0)
 
-    def test_non_english_instagram_stops_with_a_clear_reason(self):
-        self.ig.lang = "fr"
+    def test_an_unread_language_stops_with_a_clear_reason(self):
+        self.ig.lang = "ar"
         self.queue([item(u, "remove") for u in self.fans[:20]])
         eng = self.make()
         self.run_for(eng, 3 * HOUR)
         self.assertEqual(self.ig.clicks, [])
         self.assertEqual(eng.st["needs_human"], "language")
-        self.assertTrue(any("language (fr)" in m and "English" in m for _, m, _ in eng.notify.sent))
+        self.assertTrue(any("(ar)" in m and "English and French" in m for _, m, _ in eng.notify.sent))
         self.ig.lang = "en-gb"                                      # switched to English
         self.run_for(eng, 3 * HOUR)
         self.assertIsNone(eng.st["needs_human"])

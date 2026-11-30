@@ -188,8 +188,8 @@ Then it works in the tray, starts with Windows, and you can forget it until it's
   before the action agrees. A follower is only removed if their row in your Followers list shows
   "Follow" next to "Remove", which means you don't follow them.
 - **It checks who is signed in.** Every time its browser starts, before any action, it checks that
-  the signed-in account is the one from your download and that Instagram is shown in English.
-  Otherwise it clicks nothing and tells you what to change.
+  the signed-in account is the one from your download and that Instagram is shown in English or
+  French. Otherwise it clicks nothing and tells you what to change.
 - **Limits per hour and per 24 h.** 150–200 actions a day at most on the normal pace (60–100 on
   gentle). Gaps are irregular, with breaks every 8–15 actions and longer ones every 25–60. Each day
   starts and stops at a different time, and some days are lighter. The pace follows the hours your
@@ -236,9 +236,10 @@ Plainly, before you start:
 
 - **It takes weeks, not minutes.** 4,000 actions take about 3–4 weeks at the normal pace, and it
   only works while your PC is on. That slowness is the point.
-- **Instagram must be shown in English.** The checks read Instagram's English buttons. If your
-  Instagram is in another language, the app stops and tells you to switch (Settings → Language on
-  instagram.com).
+- **Instagram must be shown in English or French.** The checks read Instagram's buttons in those two
+  languages. If your Instagram is in another language, the app stops and tells you to switch (Settings
+  → Language on instagram.com). French is new in 0.1.7: if a French button isn't recognised, nothing
+  is clicked and the log names the buttons it saw.
 - **Removals and cancelled requests can't be undone.** `done.txt` in your data folder lists every
   account handled, so you can find people again by hand.
 - **Your download gets older while the cleanup runs.** Every action is re-checked live, so someone
@@ -370,9 +371,9 @@ follow people again by hand. Removed followers and cancelled requests can't be u
 <details>
 <summary><b>My Instagram is in French / Arabic / Spanish.</b></summary>
 
-The cleanup reads Instagram's English buttons, so it pauses and asks you to switch Instagram to
-English (instagram.com → Settings → Language). Your lists, sent requests and the keep list work in any
-language.
+The cleanup reads Instagram's buttons in English and French. In any other language it pauses and asks
+you to switch Instagram to English or French (instagram.com → Settings → Language). Your lists, sent
+requests and the keep list work in any language.
 </details>
 
 <details>

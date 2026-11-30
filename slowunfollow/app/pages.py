@@ -74,9 +74,9 @@ def status_of(ctx):
     left = st.get("queue_left", len(st.get("queue", [])))
     login = store.read_json_cached(store.file_in(ctx.account, "login.json"), {}) or {}
     if st.get("needs_human") == "language":
-        return "red", "Needs you", ("Instagram is shown in another language, and SlowUnfollow reads its English buttons. "
-                                    "On instagram.com open Settings → Language and choose English; SlowUnfollow "
-                                    "checks again every few minutes.")
+        return "red", "Needs you", ("Instagram is shown in a language SlowUnfollow can't read yet: it reads Instagram's "
+                                    "buttons in English and French. On instagram.com open Settings → Language and "
+                                    "choose English or Français; SlowUnfollow checks again every few minutes.")
     if st.get("needs_human"):
         what = {"login": "Instagram signed you out", "challenge": "Instagram wants a security check",
                 "other_account": "Signed in to a different account"}.get(st["needs_human"], st["needs_human"])

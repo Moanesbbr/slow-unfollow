@@ -12,7 +12,8 @@ Ported from the original bot, with all its safety checks:
 - never types a password, never solves a security check: login / challenge / block are returned
   to the engine, which stops and tells the user
 - every browser session starts with session_check(): signed in as the right account, Instagram
-  shown in English; otherwise nothing is clicked and the user is told what to change
+  shown in a language it reads (English, French: WORDS); otherwise nothing is clicked and the user
+  is told what to change
 
 New here: cancel a sent follow request, read a profile (verified badge, follower count) and
 accept/decline received requests (experimental: not yet tested on a real private account).
@@ -28,15 +29,57 @@ from datetime import datetime
 
 from . import store
 
+# Instagram's own words, per page language (the account's language setting on instagram.com). Button
+# texts are compared exactly: a text that isn't listed here is never clicked. Several French words
+# per button: Instagram has used both "Suivre / Suivi(e)" and the older "S'abonner / Abonné(e)".
+# The French texts weren't seen on a live French page yet (0.1.7); a missing one fails safe and the
+# log names the buttons the row showed instead.
+WORDS = {
+    "en": {
+        "follow": ["Follow"], "follow_back": ["Follow Back"], "following": ["Following"],
+        "requested": ["Requested"], "unfollow": ["Unfollow"], "remove": ["Remove"],
+        "cancel_request": ["Unfollow", "Cancel request", "Withdraw request"],
+        "confirm": ["Confirm"], "delete": ["Delete"],
+        "followers_link": ["followers"], "following_link": ["following"],
+        "no_results": r"No results found|No users found|No results",
+        "gone": r"Sorry, this page isn.t available|Profile isn.t available|page may have been removed",
+        "private": r"This account is private", "verified": ["Verified"],
+        "count": r"followers?",
+    },
+    "fr": {
+        "follow": ["Suivre", "S'abonner", "S’abonner"],
+        "follow_back": ["Suivre en retour", "S'abonner en retour", "S’abonner en retour"],
+        "following": ["Suivi(e)", "Suivi", "Suivie", "Abonné(e)", "Abonné", "Abonnée"],
+        "requested": ["Demandé", "Demandée", "Demande envoyée"],
+        "unfollow": ["Ne plus suivre", "Se désabonner"], "remove": ["Supprimer", "Retirer"],
+        "cancel_request": ["Ne plus suivre", "Se désabonner", "Annuler la demande", "Retirer la demande"],
+        "confirm": ["Confirmer"], "delete": ["Supprimer"],
+        "followers_link": ["followers", "abonnés", "abonné(e)s"],
+        "following_link": ["suivi(e)s", "suivis", "abonnements"],
+        "no_results": r"Aucun résultat|Aucun utilisateur",
+        "gone": r"Désolé, cette page n.est pas disponible|Ce profil n.est pas disponible|page a peut-être été supprimée",
+        "private": r"Ce compte est privé", "verified": ["Vérifié", "Verified"],
+        "count": r"followers?|abonné(?:\(e\))?s?",
+    },
+}
+LANGUAGES = {"en": "English", "fr": "French"}
+
+
+def words_for(lang):
+    """Instagram's words for a page language ('fr-FR' -> the French ones). '' (the page doesn't
+    say) = English. None for a language SlowUnfollow can't read."""
+    return WORDS.get((lang or "en").lower().split("-")[0])
+
+
 JS_SEARCH_STATE = r"""
-const name = arguments[0];
+const [name, none] = arguments;
 const ds = [...document.querySelectorAll('div[role="dialog"]')].filter(d => d.querySelector('input'));
 const d = ds[ds.length - 1];
 if (!d) return 'nodialog';
 const inp = d.querySelector('input');
 if (!inp || inp.value !== name) return 'typing';
 if (d.querySelector('a[href="/' + name + '/"]')) return 'found';
-if (/No results found|No users found|No results/i.test(d.innerText)) return 'none';
+if (new RegExp(none, 'i').test(d.innerText)) return 'none';
 return 'loading';
 """
 
@@ -74,7 +117,7 @@ return null;
 """
 
 JS_ROW_BUTTONS = r"""
-const [name, anchor] = arguments;
+const name = arguments[0], anchors = [].concat(arguments[1]);
 const ds = [...document.querySelectorAll('div[role="dialog"]')].filter(d => d.querySelector('input'));
 const d = ds[ds.length - 1];
 if (!d) return null;
@@ -84,7 +127,7 @@ const txt = b => (b.innerText || '').trim();
 let row = a;
 while (row && row !== d) {
   const btns = [...row.querySelectorAll('button, [role="button"]')];
-  if (btns.some(b => txt(b) === anchor)) {
+  if (btns.some(b => anchors.includes(txt(b)))) {
     const links = new Set([...row.querySelectorAll('a[href^="/"]')].map(x => x.getAttribute('href'))
                           .filter(h => /^\/[A-Za-z0-9._]+\/$/.test(h)));
     return links.size === 1 ? btns.map(txt) : null;
@@ -125,16 +168,20 @@ for (const d of ds.reverse()) {
 return null;
 """
 
+# '1,234 followers', '12.3k followers', '1 234 followers' (French spaces), '12,3 k abonnés'
 JS_OPEN_LINK = r"""
-const [me, kind] = arguments;
+const [me, kind, words] = arguments;
+const ends = t => words.find(w => t.endsWith(w));
 const exact = [...document.querySelectorAll('main a, main [role="link"], main [role="button"]')].find(e => {
   const t = (e.innerText || '').trim().toLowerCase();
-  return t.endsWith(kind) && /^[0-9.,]+\s*[km]?\s*$/.test(t.slice(0, t.length - kind.length));
+  const w = ends(t);
+  return w && /^[0-9][0-9.,\s]*[km]?\s*$/.test(t.slice(0, t.length - w.length));
 });
 if (exact) return exact;
 let a = document.querySelector('a[href="/' + me + '/' + kind + '/"]');
 if (!a) a = [...document.querySelectorAll('header a, header li, header span, header div')]
-              .find(e => (e.innerText || '').trim().toLowerCase().endsWith(' ' + kind) && e.children.length < 6);
+              .find(e => { const t = (e.innerText || '').trim().toLowerCase();
+                           return words.some(w => t.endsWith(' ' + w)) && e.children.length < 6; });
 return a || null;
 """
 
@@ -147,7 +194,9 @@ return !!h && (h === el || el.contains(h));
 """
 
 JS_POPUP = r"""
-const labels = ['Not Now', 'Not now', 'Decline optional cookies', 'Only allow essential cookies'];
+const labels = ['Not Now', 'Not now', 'Decline optional cookies', 'Only allow essential cookies',
+                'Plus tard', 'Pas maintenant', 'Refuser les cookies optionnels',
+                'Autoriser uniquement les cookies essentiels'];
 for (const d of document.querySelectorAll('div[role="dialog"]')) {
   const b = [...d.querySelectorAll('button, [role="button"]')].find(x => labels.includes((x.innerText || '').trim()));
   if (b) { return b; }
@@ -157,25 +206,26 @@ return null;
 
 # What a profile page shows: the action buttons in its header, the verified badge, the follower count.
 JS_PROFILE = r"""
+const w = arguments[0];
 const root = document.querySelector('main header') || document.querySelector('header');
 const body = document.body ? document.body.innerText : '';
-if (/Sorry, this page isn.t available|Profile isn.t available|page may have been removed/i.test(body))
-  return {gone: true};
+if (new RegExp(w.gone, 'i').test(body)) return {gone: true};
 if (!root) return {loading: true};
 const txt = b => (b.innerText || '').trim();
 const buttons = [...root.querySelectorAll('button, [role="button"]')].map(txt).filter(Boolean);
-const verified = !!root.querySelector('svg[aria-label="Verified"], [title="Verified"]');
+const verified = w.verified.some(v => root.querySelector('svg[aria-label="' + v + '"], [title="' + v + '"]'));
+const count = new RegExp('^[0-9][0-9.,\\s]*[km]?\\s+(?:' + w.count + ')$');
 let followers = null, exact = null;
 for (const e of document.querySelectorAll('main a, main li, main span, main [role="link"], header a, header li')) {
   const t = txt(e).toLowerCase();
-  if (/^[0-9.,]+\s*[km]?\s+followers?$/.test(t) && e.children.length < 6) {
+  if (count.test(t) && e.children.length < 6) {
     followers = t;
     const s = e.querySelector('span[title]');
     if (s) exact = s.getAttribute('title');
     break;
   }
 }
-return {buttons, verified, followers, exact, private: /This account is private/i.test(body)};
+return {buttons, verified, followers, exact, private: new RegExp(w.private, 'i').test(body)};
 """
 
 # Who is signed in: {form: true} on a login form, {user: name} when a profile link shows who it is,
@@ -185,11 +235,12 @@ const me = arguments[0];
 if (document.querySelector('input[name="username"]')) return {form: true};
 if (document.querySelector('a[href="/' + me + '/"]')) return {user: me};
 const links = [...document.querySelectorAll('a[href^="/"]')];
-const p = links.find(a => /^profile$/i.test((a.innerText || '').trim()));
+const p = links.find(a => /^(profile|profil)$/i.test((a.innerText || '').trim()));
 const m = /^\/([A-Za-z0-9._]+)\/$/.exec(p ? p.getAttribute('href') : '');
 if (m) return {user: m[1].toLowerCase()};
 if (links.some(a => /\/accounts\/(login|emailsignup)/.test(a.getAttribute('href') || '')) ||
-    [...document.querySelectorAll('button, a')].some(b => /^(log in|sign up)$/i.test((b.innerText || '').trim())))
+    [...document.querySelectorAll('button, a')].some(b =>
+      /^(log in|sign up|se connecter|s.inscrire|inscrivez-vous)$/i.test((b.innerText || '').trim())))
   return {out: true};
 return {};
 """
@@ -223,9 +274,18 @@ return {body, others};
 """
 
 BLOCK_RE = re.compile(r"try again later|we restrict certain activity|action blocked|"
-                      r"please wait a few minutes|we limit how often|temporarily (?:locked|blocked)", re.I)
+                      r"please wait a few minutes|we limit how often|temporarily (?:locked|blocked)|"
+                      # French
+                      r"réessayez plus tard|nous restreignons certaines activités|action bloquée|"
+                      r"patienter quelques minutes|nous limitons la fréquence|"
+                      r"temporairement (?:verrouillé|bloqué|suspendu)", re.I)
 CHALLENGE_RE = re.compile(r"confirm it'?s you|suspicious (?:login|activity)|help us confirm|"
-                          r"enter the code we sent|we detected an unusual", re.I)
+                          r"enter the code we sent|we detected an unusual|"
+                          # French
+                          r"confirm(?:ez|er) qu.il s.agit (?:bien )?de vous|confirm(?:ez|er) que c.est (?:bien )?vous|"
+                          r"(?:connexion|activité) suspecte|aidez-nous à confirmer|"
+                          r"(?:saisissez|entrez) le code (?:que nous avons|envoyé)|"
+                          r"nous avons détecté une (?:tentative de connexion|activité) inhabituelle", re.I)
 
 FOLLOW_REQUESTS_URL = "https://www.instagram.com/accounts/activity/?followRequests=1"
 
@@ -243,15 +303,19 @@ def instagram_text(page):
 
 
 def parse_count(text, exact=None):
-    """'12,345 followers' / '12.3k followers' / '1.2M' -> int, or None."""
+    """'12,345 followers' / '12.3k followers' / '1.2M' -> int, or None. French too: '1 234 abonnés'
+    (a space, often a no-break one, between thousands) and '12,3 k' (a decimal comma)."""
     for t in (exact, text):
         if not t:
             continue
-        m = re.search(r"([0-9][0-9.,]*)\s*([km]?)", t.lower())
+        t = re.sub(r"(?<=\d)\s+(?=\d)", "", t.lower())
+        m = re.search(r"([0-9][0-9.,]*)\s*([km]?)", t)
         if not m:
             continue
         num, unit = m.group(1), m.group(2)
         if unit:
+            if re.fullmatch(r"\d+,\d{1,2}", num):          # '12,3 k': a decimal comma, not thousands
+                num = num.replace(",", ".")
             try:
                 return int(float(num.replace(",", "")) * (1000 if unit == "k" else 1_000_000))
             except ValueError:
@@ -324,6 +388,7 @@ class Instagram:
         self.last_used = 0
         self.lost = {}
         self.lang = ""
+        self.w = WORDS["en"]                # Instagram's words in the page's language (session_check)
         self.profile_dir = store.browser_profile(account)
         self.shots_dir = store.file_in(account, "shots")
         self.hidden = cfg.get("hide_browser", True) if hidden is None else hidden
@@ -343,7 +408,7 @@ class Instagram:
         opts = Options()
         opts.add_argument(f"--user-data-dir={os.path.abspath(self.profile_dir)}")
         opts.add_argument("--window-size=1200,900")
-        opts.add_argument("--lang=en-US")          # the checks read English button texts
+        opts.add_argument("--lang=en-US")          # signed out pages in English; signed in = the account's setting
         opts.add_argument("--window-position=-32000,-32000")   # hidden: stays there; visible: centered below
         for flag in ("--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding",
                      "--disable-background-timer-throttling",
@@ -525,17 +590,31 @@ class Instagram:
 
         - The signed-in account must be `me`: in a list opened while signed in as someone else, the
           buttons would belong to that other account.
-        - Instagram must be shown in English: every check reads English button texts. Instagram shows
-          a signed-in account in its own language setting, whatever Chrome's language is, so without
-          this a French or Arabic account would fail safe on every action and loop on error pauses.
-          A page that gives no language passes; the button checks still fail safe."""
+        - Instagram must be shown in a language SlowUnfollow reads (WORDS: English, French): every
+          check reads button texts. Instagram shows a signed-in account in its own language setting,
+          whatever Chrome's language is, so without this an Arabic account would fail safe on every
+          action and loop on error pauses. A page that gives no language is read as English; the
+          button checks still fail safe."""
         ok, t = self.logged_in()
         if not ok:
             return t
         self.lang = self.page_lang()
-        if self.lang and not self.lang.startswith("en"):
+        w = words_for(self.lang)
+        if w is None:
             return "language"
+        self.w = w
         return None
+
+    def _no_button(self, name):
+        """Nothing clicked: say which buttons the row showed, so a wording Instagram changed (or a
+        language's word missing from WORDS) shows in the log."""
+        self.shot(f"nobutton-{name}")
+        try:
+            seen = (self.js(JS_ROW_STATE, name) or {}).get("buttons")
+        except Exception:
+            seen = None
+        self.log(f"  no matching button for @{name} (Instagram in {self.lang or '?'}; the row shows {seen})")
+        return "error_no_button"
 
     # ---- lists
     def open_list(self, kind):
@@ -545,7 +624,7 @@ class Instagram:
             t = self.load(profile)
             if t:
                 return t
-            link = self.wait_for(lambda: self.js(JS_OPEN_LINK, self.me, kind), 10)
+            link = self.wait_for(lambda: self.js(JS_OPEN_LINK, self.me, kind, self.w[f"{kind}_link"]), 10)
             if not link:
                 continue
             self.js("arguments[0].scrollIntoView({block: 'center'});", link)
@@ -589,12 +668,13 @@ class Instagram:
         if box.get_attribute("value") != name:
             return "unknown"
         self.pause(2.5, 3.5)
+        none = self.w["no_results"]
         state = self.wait_for(lambda: (lambda s: s if s in ("found", "none") else None)(
-            self.js(JS_SEARCH_STATE, name)), 12)
+            self.js(JS_SEARCH_STATE, name, none)), 12)
         if not state:
             return "unknown"
         time.sleep(1.2)
-        return state if self.js(JS_SEARCH_STATE, name) == state else "unknown"
+        return state if self.js(JS_SEARCH_STATE, name, none) == state else "unknown"
 
     # ---- actions on the lists
     def unfollow(self, name, dry):
@@ -614,23 +694,23 @@ class Instagram:
             return "skip_not_following"
         if s != "found":
             return "unknown"
-        btn = self.js(JS_ROW_BUTTON, name, ["Following", "Requested"], "dialog")
+        w = self.w
+        btn = self.js(JS_ROW_BUTTON, name, w["following"] + w["requested"], "dialog")
         if not btn:
-            self.shot(f"nobutton-{name}")
-            return "error_no_button"
+            return self._no_button(name)
         if dry:
             return "dry"
         btn.click()
         self.pause(1.0, 2.0)
-        confirm = self.wait_for(lambda: self.js(JS_CONFIRM_BUTTON, ["Unfollow"]), 6)
+        confirm = self.wait_for(lambda: self.js(JS_CONFIRM_BUTTON, w["unfollow"]), 6)
         if confirm:
             confirm.click()
         self.pause(2.0, 3.5)
         t = self.trouble()
         if t:
             return t
-        after = self.js(JS_ROW_BUTTON, name, ["Follow", "Following", "Requested"], "dialog")
-        if after is not None and after.text.strip() == "Follow":
+        after = self.js(JS_ROW_BUTTON, name, w["follow"] + w["following"] + w["requested"], "dialog")
+        if after is not None and after.text.strip() in w["follow"]:
             return "done"
         self.shot(f"unverified-{name}")
         return "error_unverified"
@@ -647,21 +727,20 @@ class Instagram:
             return "skip_not_follower"
         if s != "found":
             return "unknown"
-        row = self.js(JS_ROW_BUTTONS, name, "Remove")
+        w = self.w
+        row = self.js(JS_ROW_BUTTONS, name, w["remove"])
         if row is None:
-            self.shot(f"nobutton-{name}")
-            return "error_no_button"
-        if "Follow" not in row and not everyone:
+            return self._no_button(name)
+        if not any(b in row for b in w["follow"]) and not everyone:
             return "skip_you_follow_them"
-        btn = self.js(JS_ROW_BUTTON, name, ["Remove"], "dialog")
+        btn = self.js(JS_ROW_BUTTON, name, w["remove"], "dialog")
         if not btn:
-            self.shot(f"nobutton-{name}")
-            return "error_no_button"
+            return self._no_button(name)
         if dry:
             return "dry"
         btn.click()
         self.pause(1.0, 2.0)
-        confirm = self.wait_for(lambda: self.js(JS_CONFIRM_BUTTON, ["Remove"]), 6)
+        confirm = self.wait_for(lambda: self.js(JS_CONFIRM_BUTTON, w["remove"]), 6)
         if not confirm:
             self.shot(f"noconfirm-{name}")
             return "error_no_confirm"
@@ -672,7 +751,7 @@ class Instagram:
             return t
         st = self.js(JS_ROW_STATE, name) or {}
         if st.get("dialog"):
-            if not st.get("row") or "Remove" not in st.get("buttons", []):
+            if not st.get("row") or not any(b in st.get("buttons", []) for b in w["remove"]):
                 return "done"
             self.shot(f"unverified-{name}")
             return "error_unverified"
@@ -695,23 +774,24 @@ class Instagram:
             return "skip_not_following"
         if s != "found":
             return "unknown"
-        btn = self.js(JS_ROW_BUTTON, name, ["Following", "Requested"], "dialog")
+        w = self.w
+        btn = self.js(JS_ROW_BUTTON, name, w["following"] + w["requested"], "dialog")
         if not btn:
-            self.shot(f"nobutton-{name}")
-            return "error_no_button"
+            return self._no_button(name)
         if dry:
             return "dry"
         btn.click()
         self.pause(1.0, 2.0)
-        confirm = self.wait_for(lambda: self.js(JS_CONFIRM_BUTTON, ["Unfollow"]), 6)
+        confirm = self.wait_for(lambda: self.js(JS_CONFIRM_BUTTON, w["unfollow"]), 6)
         if confirm:
             confirm.click()
         self.pause(2.0, 3.5)
         t = self.trouble()
         if t:
             return t
-        after = self.js(JS_ROW_BUTTON, name, ["Follow", "Following", "Requested", "Follow Back"], "dialog")
-        if after is not None and after.text.strip() in ("Follow", "Follow Back"):
+        after = self.js(JS_ROW_BUTTON, name, w["follow"] + w["following"] + w["requested"] + w["follow_back"],
+                        "dialog")
+        if after is not None and after.text.strip() in w["follow"] + w["follow_back"]:
             return "done"
         self.shot(f"unverified-{name}")
         return "error_unverified"
@@ -722,7 +802,7 @@ class Instagram:
         t = self.load(f"https://www.instagram.com/{name}/")
         if t:
             return t
-        info = self.wait_for(lambda: (lambda r: r if r and not r.get("loading") else None)(self.js(JS_PROFILE)), 10)
+        info = self.wait_for(lambda: (lambda r: r if r and not r.get("loading") else None)(self.js(JS_PROFILE, self.w)), 10)
         if not info:
             return "unknown"
         if info.get("gone"):
@@ -736,22 +816,24 @@ class Instagram:
         info = self.profile(name)
         if isinstance(info, str):
             return "skip_gone" if info == "gone" else info
+        w = self.w
         b = info["buttons"]
-        if "Following" in b:
+        if any(x in b for x in w["following"]):
             return "skip_accepted"
-        if "Requested" not in b:
+        if not any(x in b for x in w["requested"]):
             return "skip_not_requested"
         if dry:
             return "dry"
-        btn = self.js(JS_ROW_BUTTON, name, ["Requested"], "main header") or self.js(
+        btn = self.js(JS_ROW_BUTTON, name, w["requested"], "main header") or self.js(
             "return [...document.querySelectorAll('main header button, main header [role=\"button\"]')]"
-            ".find(b => (b.innerText||'').trim() === 'Requested') || null")
+            ".find(b => arguments[0].includes((b.innerText||'').trim())) || null", w["requested"])
         if not btn:
             self.shot(f"nobutton-{name}")
+            self.log(f"  no Requested button on @{name}'s profile (Instagram in {self.lang or '?'}; it shows {b})")
             return "error_no_button"
         btn.click()
         self.pause(1.0, 2.0)
-        confirm = self.wait_for(lambda: self.js(JS_CONFIRM_BUTTON, ["Unfollow", "Cancel request", "Withdraw request"]), 6)
+        confirm = self.wait_for(lambda: self.js(JS_CONFIRM_BUTTON, w["cancel_request"]), 6)
         if confirm:
             confirm.click()
         self.pause(2.0, 3.5)
@@ -759,8 +841,8 @@ class Instagram:
         if t:
             return t
         again = self.profile(name)                 # verify on a fresh page
-        if isinstance(again, dict) and "Requested" not in again["buttons"] and \
-                any(x in again["buttons"] for x in ("Follow", "Follow Back")):
+        if isinstance(again, dict) and not any(x in again["buttons"] for x in w["requested"]) and \
+                any(x in again["buttons"] for x in w["follow"] + w["follow_back"]):
             return "done"
         self.shot(f"unverified-{name}")
         return "error_unverified"
@@ -771,8 +853,8 @@ class Instagram:
         t = self.load(FOLLOW_REQUESTS_URL)
         if t:
             return t
-        label = "Confirm" if accept else "Delete"
-        btn = self.wait_for(lambda: self.js(JS_ROW_BUTTON, name, [label], "body"), 10)
+        label = self.w["confirm"] if accept else self.w["delete"]
+        btn = self.wait_for(lambda: self.js(JS_ROW_BUTTON, name, label, "body"), 10)
         if not btn:
             self.shot(f"norequest-{name}")
             return "skip_no_request"
@@ -783,7 +865,7 @@ class Instagram:
         t = self.trouble()
         if t:
             return t
-        if self.js(JS_ROW_BUTTON, name, [label], "body") is None:
+        if self.js(JS_ROW_BUTTON, name, label, "body") is None:
             return "done"
         self.shot(f"unverified-{name}")
         return "error_unverified"

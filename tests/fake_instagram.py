@@ -68,7 +68,8 @@ class FakeInstagram:
             return "login"
         if self.user != self.me:
             return "other_account"
-        if self.lang and not self.lang.startswith("en"):
+        from slowunfollow.browser import words_for
+        if words_for(self.lang) is None:
             return "language"
         return None
 

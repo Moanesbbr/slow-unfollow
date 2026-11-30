@@ -103,8 +103,8 @@ fine. Leave the big **All available information** download for once a year.
 
 ## Something wrong?
 
-- **"Instagram is shown in another language"**: on instagram.com open Settings → Language and choose
-  English. The cleanup checks again every few minutes and carries on by itself.
+- **"Instagram is shown in a language SlowUnfollow can't read yet"**: on instagram.com open Settings →
+  Language and choose English or Français. The cleanup checks again every few minutes and carries on by itself.
 - **"Signed in to a different account"**: Settings → Sign in to Instagram, and sign in as the account
   from your download.
 - **Anything else**: Settings → **Copy log** (usernames are replaced by `@user`) and open an issue.

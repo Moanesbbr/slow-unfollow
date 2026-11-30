@@ -140,7 +140,7 @@ class SessionCheckTests(QAEngineBase):
         return eng
 
     def test_other_languages_stop_before_any_click(self):
-        for lang in ("fr", "fr-fr", "ar", "es-419", "de", "pt-br", "zh-hans"):
+        for lang in ("ar", "ar-tn", "es-419", "de", "pt-br", "zh-hans"):
             with self.subTest(lang=lang):
                 self.setUp()
                 eng = self._no_clicks_and_waits(lambda ig: setattr(ig, "lang", lang), "language")
@@ -149,7 +149,7 @@ class SessionCheckTests(QAEngineBase):
                 self.assertTrue(any(lvl == "urgent" for _, _, lvl in eng.notify.sent))
 
     def test_english_variants_and_an_unknown_language_go_on(self):
-        for lang in ("en", "en-us", "en-gb", ""):        # '' = the page doesn't say: the button checks still fail safe
+        for lang in ("en", "en-us", "en-gb", "fr", "fr-fr", ""):   # '' = the page doesn't say: read as English
             with self.subTest(lang=lang):
                 self.setUp()
                 self.ig.lang = lang

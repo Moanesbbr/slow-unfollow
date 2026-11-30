@@ -4,6 +4,12 @@ All notable changes. Dates are YYYY-MM-DD.
 
 ## [Unreleased]
 
+### Added
+- **Instagram in French.** The cleanup now reads Instagram's buttons in French as well as English, so
+  it no longer stops and asks French users to switch Instagram to English. Every check is unchanged: a
+  button text that isn't recognised is never clicked, and the log now names the buttons the row showed.
+  French follower counts ("1 234", "12,3 k") are read correctly.
+
 ### Fixed
 - **Downloads requested for "Last year"** are caught. Instagram cuts the followers list to the date range
   but still gives the whole following list, and the check looked at both, so such a download passed as

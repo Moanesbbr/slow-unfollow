@@ -31,7 +31,7 @@ nights, pauses). What's left is the app and the engine: about 43 MB and no measu
 ```
 
 About 170 actions a day, in ~9 sittings. Each sitting starts a fresh Chrome, which first checks
-that the right account is signed in and that Instagram is in English.
+that the right account is signed in and that Instagram is in English or French.
 
 ## What made it light
 
