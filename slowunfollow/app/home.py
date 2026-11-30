@@ -19,7 +19,7 @@ from .people_data import days_left, pending_requests, recent_rows
 from .people_list import PeopleView
 from .theme import TONES
 from .fresh import FreshBanner
-from .widgets import IconChip, RingChart, _c, ask, button, card, label, scroll_page
+from .widgets import RingChart, _c, ask, button, card, label, scroll_page
 
 
 class HourStrip(QtWidgets.QWidget):
@@ -99,6 +99,39 @@ class HomePage(QtWidgets.QWidget):
             row.addWidget(b, 0, Qt.AlignVCenter)
         hl.addLayout(row)
         lay.addWidget(head)
+
+        # the requests you sent: Instagram's app doesn't show this list, the download does. The app's
+        # flex, so it sits right under the status, in the accent colour, with the number big.
+        self.req_card = QtWidgets.QFrame()
+        self.req_card.setObjectName("featureCard")
+        self.req_card.setAttribute(Qt.WA_StyledBackground, True)
+        row = QtWidgets.QHBoxLayout(self.req_card)
+        row.setContentsMargins(22, 18, 22, 18)
+        row.setSpacing(18)
+        num = QtWidgets.QVBoxLayout()
+        num.setSpacing(0)
+        self.req_count = label("", "featureNumber")
+        self.req_count.setAlignment(Qt.AlignCenter)
+        self.req_count_sub = label("waiting", "small")
+        self.req_count_sub.setAlignment(Qt.AlignCenter)
+        num.addWidget(self.req_count)
+        num.addWidget(self.req_count_sub)
+        row.addLayout(num)
+        t = QtWidgets.QVBoxLayout()
+        t.setSpacing(4)
+        badge = label("Not shown in Instagram's app", "featureBadge")
+        t.addWidget(badge, 0, Qt.AlignLeft)
+        self.req_title = label("", "h2", wrap=True)
+        self.req_text = label("", "muted", wrap=True)
+        t.addWidget(self.req_title)
+        t.addWidget(self.req_text)
+        row.addLayout(t, 1)
+        self.req_see = button("See them", slot=lambda: go("requests"))
+        self.req_cancel = button("Cancel them all", "primary", self.cancel_requests)
+        row.addWidget(self.req_see, 0, Qt.AlignVCenter)
+        row.addWidget(self.req_cancel, 0, Qt.AlignVCenter)
+        lay.addWidget(self.req_card)
+
         self.fresh = FreshBanner(ctx, self.refresh)        # lists getting old / what a new download changed
         lay.addWidget(self.fresh)
 
@@ -163,25 +196,6 @@ class HomePage(QtWidgets.QWidget):
                            "rowHint", wrap=True))
         lay.addWidget(self.rhythm_card)
 
-        # the requests you sent: Instagram's app doesn't show this list, the download does
-        self.req_card, rl = card()
-        row = QtWidgets.QHBoxLayout()
-        row.setSpacing(14)
-        row.addWidget(IconChip("send", 3, 44), 0, Qt.AlignTop)
-        t = QtWidgets.QVBoxLayout()
-        t.setSpacing(3)
-        self.req_title = label("", "h2", wrap=True)
-        self.req_text = label("", "muted", wrap=True)
-        t.addWidget(self.req_title)
-        t.addWidget(self.req_text)
-        row.addLayout(t, 1)
-        self.req_see = button("See them", slot=lambda: go("requests"))
-        self.req_cancel = button("Cancel them all", "primary", self.cancel_requests)
-        row.addWidget(self.req_see, 0, Qt.AlignVCenter)
-        row.addWidget(self.req_cancel, 0, Qt.AlignVCenter)
-        rl.addLayout(row)
-        lay.addWidget(self.req_card)
-
         see = button("See everyone →", "link", lambda: go("people"))
         c, cl = card("Recent", action=see)
         self.recent = PeopleView("Nothing yet. The first actions show up here.")
@@ -224,13 +238,17 @@ class HomePage(QtWidgets.QWidget):
         first = f"The oldest has waited since {time.strftime('%Y', time.localtime(oldest))}. " if oldest else ""
         if queued:
             later = workflow.active(acc) != workflow.REQUESTS
-            self.req_title.setText(f"Cancelling your old follow requests: {queued:,} to go")
+            self.req_count.setText(f"{queued:,}")
+            self.req_count_sub.setText("to cancel")
+            self.req_title.setText("Cancelling your old follow requests")
             self.req_text.setText(("They start when the cleanup is done. " if later else "Running now, slowly. ")
-                                  + "Instagram's app doesn't show this list; it comes from your download.")
+                                  + "Instagram's app doesn't show this list; SlowUnfollow found it in your download.")
         else:
-            self.req_title.setText(f"{len(pending):,} follow requests you sent are still waiting")
-            self.req_text.setText(f"{first}Instagram's app doesn't show you this list; it's only in your data "
-                                  "download. SlowUnfollow can cancel them for you, slowly.")
+            self.req_count.setText(f"{len(pending):,}")
+            self.req_count_sub.setText("waiting")
+            self.req_title.setText(f"Follow {plural(len(pending), 'request')} you sent, still waiting")
+            self.req_text.setText(f"{first}Instagram's app has no screen for this list; SlowUnfollow found it in "
+                                  "your data download. Cancel them all, slowly, or pick which ones.")
         self.req_cancel.setVisible(not queued and bool(pending))
 
     def cancel_requests(self):

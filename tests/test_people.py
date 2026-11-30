@@ -251,8 +251,9 @@ class SimpleApp(Base):
         went = []
         page = home_mod.HomePage(ctx, go=lambda *a: went.append(a))
         page.refresh()
-        self.assertIn(f"{len(pending):,} follow requests you sent", page.req_title.text())
-        self.assertIn("doesn't show you this list", page.req_text.text())
+        self.assertEqual(page.req_count.text(), f"{len(pending):,}")
+        self.assertIn("you sent, still waiting", page.req_title.text())
+        self.assertIn("no screen for this list", page.req_text.text())
         self.assertIn("Now: <b>Cleanup</b>", page.wf_line.text())
         page.cancel_requests()
         self.assertEqual(went, [("requests", "cancel_all")])

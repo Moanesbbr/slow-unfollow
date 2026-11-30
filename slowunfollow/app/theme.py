@@ -252,6 +252,10 @@ QPushButton#lbRound {{ background: rgba(255,255,255,0.10); color: #ffffff; borde
 QPushButton#lbRound:hover {{ background: rgba(255,255,255,0.24); }}
 QPushButton#lbRound:disabled {{ background: transparent; color: rgba(255,255,255,0.15); }}
 QLabel#bannerTitle {{ font-size: 15px; font-weight: 600; }}
+QFrame#featureCard {{ background: {p['accent_soft']}; border: 1px solid {p['accent']}; border-radius: 16px; }}
+QLabel#featureNumber {{ color: {p['accent']}; font-size: 38px; font-weight: 700; min-width: 96px; }}
+QLabel#featureBadge {{ background: {p['accent']}; color: {p['on_accent']}; border-radius: 9px; padding: 2px 9px;
+    font-size: 11px; font-weight: 600; }}
 QLabel#starNotice {{ background: {p['accent_soft']}; color: {p['text']}; border-radius: 10px; padding: 8px 12px; }}
 QLabel#stepNum {{ background: {p['accent_soft']}; color: {p['accent']}; border-radius: 14px; font-weight: 700; }}
 QListView#grid {{ background: transparent; border: none; outline: 0; }}

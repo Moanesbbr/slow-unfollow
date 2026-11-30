@@ -15,6 +15,9 @@ All notable changes. Dates are YYYY-MM-DD.
   - the goal cards say "1,306 go", not a bare number that read as "1,306 kept";
   - badges say *Will unfollow* / *Will remove* / *Stays*, so a badge no longer looks like a button that
     acts at once; "Left you" is now "Unfollowed you".
+- **Your waiting follow requests lead Home:** right under the status, in the accent colour, with the
+  number big ("240 waiting"), a "Not shown in Instagram's app" badge, since when the oldest waits, and
+  See them / Cancel them all.
 - **A star says what it did:** "@name is starred: SlowUnfollow will never unfollow, remove or cancel
   them. They're under Stays now." (with a link there); their row says "Starred: never unfollowed or
   removed", and the star explains itself on hover.
