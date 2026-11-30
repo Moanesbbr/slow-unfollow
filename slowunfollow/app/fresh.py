@@ -19,6 +19,7 @@ from PySide6 import QtWidgets
 from PySide6.QtCore import Qt
 
 from .. import refresh, rules, store
+from ..snapshot import day, pretty_day
 from .pages import DYI_URL, confirm_removals, open_url
 from .widgets import IconChip, ask, button, label
 
@@ -65,6 +66,7 @@ def ask_for_fresh_lists(parent, account):
 def import_new(ctx, paths):
     """Import a newer download and update the lists. Returns (report or None, message)."""
     prev = ctx.snap
+    was_limited = ctx.lists_limited()        # then the old followers aren't new: they were missing
     snap, msg = ctx.import_paths(paths)
     if snap is None:
         return None, msg
@@ -72,7 +74,7 @@ def import_new(ctx, paths):
     save_state(ctx.account, report={"date": rep.date, "headline": rep.headline(), "at": time.time(),
                                     "dropped": len(rep.dropped), "running": rep.running,
                                     "offered": [a.to_item() for a in rep.offered],
-                                    "new_followers": len(rep.changes.get("new_followers", [])),
+                                    "new_followers": 0 if was_limited else len(rep.changes.get("new_followers", [])),
                                     "lost_followers": len(rep.changes.get("lost_followers", []))},
                requested_at=0, dismissed_at=0)
     return rep, f"Lists updated from your download of {rep.date}: {rep.headline()}."
@@ -86,6 +88,11 @@ def newer_downloads(ctx):
     for path, owner, date in ctx.exports_in_downloads():
         if owner == ctx.account and date > (ctx.snap.taken_at or "") and date not in ctx.skipped_downloads:
             groups[date].append(path)
+    if ctx.lists_limited():          # lists from a "Last year" download: a complete one of the same day will do
+        for dl in ctx.downloads():
+            if (dl.kind == "json" and dl.owner == ctx.account and dl.date == ctx.snap.taken_at
+                    and dl.date not in ctx.skipped_downloads and ctx.download_summary(dl).get("range") == ""):
+                groups[dl.date] = list(dl.parts)
     return sorted(groups.items())
 
 
@@ -131,6 +138,16 @@ class FreshBanner(QtWidgets.QFrame):
             self.text.setText("Update your lists from it: who no longer fits comes off the cleanup; nothing new is "
                               "added without you.")
             self.main_b.setText("Update my lists")
+        elif ctx.lists_limited():
+            self.mode = "limited"
+            first = min((e.timestamp for e in ctx.snap.followers.values() if e.timestamp), default=0)
+            self.title.setText("Your followers list is missing older followers")
+            self.text.setText(f"Your download of {pretty_day(ctx.snap.taken_at)} was requested for “Last year”, not "
+                              f"All time: it only has the people who followed you since {pretty_day(day(first))}. "
+                              "Everyone before looks like they don't follow you back. SlowUnfollow checks each "
+                              "person on Instagram before unfollowing and keeps whoever follows you, but the lists "
+                              "are wrong until you get a new download with Date range <b>All time</b>.")
+            self.main_b.setText("Get a complete download")
         elif rep and not st.get("dismissed_at") and now - rep.get("at", 0) < 3 * 86400:
             offered = rep.get("offered") or []
             self.mode = "offer" if offered else "updated"
@@ -165,7 +182,7 @@ class FreshBanner(QtWidgets.QFrame):
 
     def _main(self):
         acc = self.ctx.account
-        if self.mode == "old" or self.mode == "waiting":
+        if self.mode in ("old", "waiting", "limited"):
             ask_for_fresh_lists(self, acc)
         elif self.mode == "found":
             date, paths = newer_downloads(self.ctx)[-1]

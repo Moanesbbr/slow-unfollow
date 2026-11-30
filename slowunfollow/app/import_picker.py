@@ -27,8 +27,9 @@ def _age(d, today=None):
     return "today" if n <= 0 else "yesterday" if n == 1 else f"{n} days ago" if n < 60 else f"{n // 30} months ago"
 
 
-def describe(dl, info, newest_date, have_date, account, first_run):
-    """(usable, warning, tone) for one download. Pure: tested without Qt."""
+def describe(dl, info, newest_date, have_date, account, first_run, have_limited=False):
+    """(usable, warning, tone) for one download. Pure: tested without Qt. `have_limited`: the lists in
+    use come from a date-range download, so a complete one of the same day may replace them."""
     if dl.kind == "html":
         return False, "HTML format: SlowUnfollow reads the JSON one. Request it again with Format JSON.", "bad"
     if dl.kind != "json" or not info:
@@ -37,7 +38,11 @@ def describe(dl, info, newest_date, have_date, account, first_run):
         return False, f"This is @{dl.owner}, not @{account}.", "bad"
     if have_date and dl.date < have_date:
         return False, f"Older than the lists you already have ({pretty_day(have_date)}).", "muted"
-    if have_date and dl.date == have_date:
+    if info.get("range") == "sure":
+        return False, (f"Requested for “Last year”, not All time: its followers only go back to "
+                       f"{pretty_day(info.get('first'))}, so older ones would look like they don't follow you back. "
+                       "Request it again with Date range All time."), "bad"
+    if have_date and dl.date == have_date and not have_limited:
         return False, "Already in use: these are your current lists.", "muted"
     if info.get("range") == "maybe":
         return True, (f"Only goes back to {pretty_day(info.get('first'))}: probably requested for “Last year”, "
@@ -150,13 +155,14 @@ class DownloadPicker(QtWidgets.QWidget):
         today = date.today()
         tones = []
         for dl, info in zip(found, infos):
-            usable, warning, tone = describe(dl, info, newest, have, account, self.first_run)
+            usable, warning, tone = describe(dl, info, newest, have, account, self.first_run,
+                                             bool(have) and self.ctx.lists_limited())
             tones.append((usable, tone))
             bits = [_age(dl.date, today)]
             if info:
                 bits.append(f"{info['followers']:,} followers · {info['following']:,} following")
                 if info.get("first"):
-                    bits.append(f"lists go back to {info['first'][:4]}")
+                    bits.append(f"followers go back to {info['first'][:4]}")
             if len(dl.parts) > 1:
                 bits.append(f"{len(dl.parts)} zip parts")
             row = _Row(dl, f"@{dl.owner} · {pretty_day(dl.date)}", " · ".join(b for b in bits if b),

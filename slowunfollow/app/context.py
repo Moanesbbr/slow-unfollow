@@ -14,7 +14,7 @@ HTML_MSG = ("This is the <b>HTML</b> version of your Instagram download (Instagr
             "needs the <b>JSON</b> one. Request it again: Create export → your account → Export to device → "
             "Customize information: only “Followers and following” · Date range: <b>All time</b> · Format: "
             "<b>JSON</b> → Start export.")
-RANGE_MAYBE_MSG = ("Your lists only go back to {first}. If the download was requested for a date range "
+RANGE_MAYBE_MSG = ("Your followers list only goes back to {first}. If the download was requested for a date range "
                    "(Instagram picks “Last year” by default), older followers are missing and SlowUnfollow "
                    "would take them for people who don't follow you back. Request it again with Date range "
                    "<b>All time</b>, unless your account really is that new.")
@@ -60,10 +60,20 @@ class Context:
         files = store.list_snapshots(a)
         self.snapshot_files = files
         self.snap = store.load_snapshot_file(files[-1]) if files else None
+        self._limited = None
         self.prev = store.load_snapshot_file(files[-2]) if len(files) > 1 else None
         self.cfg = config.load(a)
         self.safe = SafeList(store.safe_list_path(a))
         self.activity = activity.load(a)                  # from a full download; None until there is one
+
+    def lists_limited(self):
+        """The lists in use come from a download made for a date range ("Last year"): older followers
+        are missing from them (imported before 0.1.7 noticed it). Home asks for a complete one."""
+        if self.snap is None:
+            return False
+        if getattr(self, "_limited", None) is None:
+            self._limited = date_limited(self.snap)[0] == "sure"
+        return self._limited
 
     def save_cfg(self):
         config.save(self.account, self.cfg)
@@ -132,13 +142,14 @@ class Context:
         verdict, first = date_limited(snap, prev, self.done() if prev is not None else ())
         if verdict == "sure":
             self.import_problem = "range_sure"
-            return None, (f"This download only goes back to {first}: it was requested for a date range, not "
-                          "All time (Instagram picks “Last year” by default). Older followers aren't in it, so "
+            return None, (f"This download's followers only go back to {pretty_day(first)}: it was requested for "
+                          "a date range, not All time (Instagram picks “Last year” by default). Older followers "
+                          "aren't in it, so "
                           "SlowUnfollow would take them for people who don't follow you back. Nothing was "
                           "changed. Request it again with Date range <b>All time</b>.")
         if verdict == "maybe" and not allow_recent:
             self.import_problem = "range_maybe"
-            return None, RANGE_MAYBE_MSG.format(first=first)
+            return None, RANGE_MAYBE_MSG.format(first=pretty_day(first))
         store.save_snapshot(snap)
         self.set_account(snap.owner)
         msg = f"Imported @{snap.owner}, export of {snap.taken_at or 'unknown date'}."

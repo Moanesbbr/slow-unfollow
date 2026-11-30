@@ -2,6 +2,15 @@
 
 All notable changes. Dates are YYYY-MM-DD.
 
+## [Unreleased]
+
+### Fixed
+- **Downloads requested for "Last year"** are caught. Instagram cuts the followers list to the date range
+  but still gives the whole following list, and the check looked at both, so such a download passed as
+  complete. People who followed you before the range then showed as "Doesn't follow you back". Only the
+  followers list counts now, and such a download is refused. If your lists already come from one, Home
+  says so and asks for an All time download. A complete download of the same day may replace them.
+
 ## [0.1.6] - 2026-11-30
 
 ### Fixed

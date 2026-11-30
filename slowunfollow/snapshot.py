@@ -322,14 +322,19 @@ DAY_S = 86400
 
 def date_limited(snap, prev=None, removed=()):
     """Was this download made for a date range ("Last year" is Instagram's default) instead of All
-    time? Then the lists only hold people who followed in that range: everyone older would look like
-    they don't follow back, and the cleanup would unfollow them. Returns (verdict, first_day):
+    time? Then the followers list only holds people who followed in that range: everyone older would
+    look like they don't follow back, and the cleanup would unfollow them. Only the followers count:
+    Instagram cuts that list to the range but still gives the whole following list (a tester's
+    "Last year" download had followers from the last 12 months and following back to 2017).
+    Returns (verdict, first_day), first_day = the oldest follower:
       "sure"   an earlier download of the same account has followers older than this one starts,
-               who aren't in it and weren't removed by SlowUnfollow (at least 10 of them);
-      "maybe"  no earlier download, and nothing in it is older than about 13 months (a new account
+               who aren't in it and weren't removed by SlowUnfollow (at least 10 of them); or no
+               follower is older than about 13 months while you've followed 50+ people for longer
+               (some of them would follow you back);
+      "maybe"  no earlier download, and no follower older than about 13 months (a new account
                looks the same, so the user decides);
       ""       it looks complete."""
-    ts = [e.timestamp for f in ("followers", "following") for e in getattr(snap, f).values() if e.timestamp]
+    ts = [e.timestamp for e in snap.followers.values() if e.timestamp]
     if not ts:
         return "", ""
     oldest = min(ts)
@@ -337,15 +342,18 @@ def date_limited(snap, prev=None, removed=()):
     if prev is not None:
         gone = [u for u, e in prev.followers.items()
                 if e.timestamp and e.timestamp < oldest - 30 * DAY_S and u not in removed and u not in snap.followers]
-        return ("sure", first) if len(gone) >= 10 else ("", "")
-    if snap.taken_at:
-        try:
-            taken = datetime.strptime(snap.taken_at, "%Y-%m-%d").replace(tzinfo=timezone.utc).timestamp()
-        except ValueError:
-            return "", ""
-        if oldest > taken - 400 * DAY_S:
-            return "maybe", first
-    return "", ""
+        if len(gone) >= 10:
+            return "sure", first
+    try:
+        taken = datetime.strptime(snap.taken_at, "%Y-%m-%d").replace(tzinfo=timezone.utc).timestamp()
+    except (TypeError, ValueError):
+        return "", ""
+    if oldest <= taken - 400 * DAY_S:
+        return "", ""
+    older = sum(1 for e in snap.following.values() if e.timestamp and e.timestamp < oldest - 30 * DAY_S)
+    if older >= 50:
+        return "sure", first
+    return ("", "") if prev is not None else ("maybe", first)
 
 
 def looks_like_export(path):
@@ -447,7 +455,7 @@ _SUMMARY = {}
 
 def summary(paths):
     """What a download holds, for choosing one: {followers, following, first (oldest follow day),
-    range ('' | 'maybe': see date_limited)}. Cached per file version."""
+    range ('' | 'maybe' | 'sure': see date_limited)}. Cached per file version."""
     try:
         key = tuple((os.fspath(p), os.path.getsize(p), os.path.getmtime(p)) for p in paths)
     except OSError:
@@ -459,7 +467,7 @@ def summary(paths):
             _SUMMARY[key] = {}
         else:
             verdict, first = date_limited(snap)
-            ts = [e.timestamp for f in ("followers", "following") for e in getattr(snap, f).values() if e.timestamp]
+            ts = [e.timestamp for e in snap.followers.values() if e.timestamp]
             _SUMMARY[key] = {"followers": len(snap.followers), "following": len(snap.following),
                              "first": day(min(ts)) if ts else "", "range": verdict, "owner": snap.owner}
     return _SUMMARY[key]
