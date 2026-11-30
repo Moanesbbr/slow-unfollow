@@ -489,6 +489,8 @@ class VideoCard(QtWidgets.QFrame):
         self.setCursor(Qt.PointingHandCursor)
         self.setMouseTracking(True)
         self.setToolTip(VIDEOS[which][1])
+        # a still from the video itself (media/<video>.jpg): people see what it shows before playing
+        self.still = QtGui.QPixmap(os.path.splitext(video_path(which))[0] + ".jpg")
 
     def enterEvent(self, e):
         self.hover = True
@@ -507,16 +509,33 @@ class VideoCard(QtWidgets.QFrame):
         p = QtGui.QPainter(self)
         p.setRenderHint(QtGui.QPainter.Antialiasing)
         r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
-        g = QtGui.QLinearGradient(r.topLeft(), r.bottomRight())
-        a, b = QtGui.QColor(P["accent"]), QtGui.QColor(P["series"][1])
-        g.setColorAt(0, a)
-        g.setColorAt(1, b)
         p.setPen(Qt.NoPen)
-        p.setBrush(g)
-        p.drawRoundedRect(r, 18, 18)
-        shade = QtGui.QColor(0, 0, 0, 40 if self.hover else 70)
-        p.setBrush(shade)
-        p.drawRoundedRect(r, 18, 18)
+        clip = QtGui.QPainterPath()
+        clip.addRoundedRect(r, 18, 18)
+        if not self.still.isNull():               # the frame, filling the tile (cropped, never stretched)
+            p.save()
+            p.setClipPath(clip)
+            s = self.still.size().scaled(r.size().toSize(), Qt.KeepAspectRatioByExpanding)
+            p.drawPixmap(QRectF(r.center().x() - s.width() / 2, r.center().y() - s.height() / 2,
+                                s.width(), s.height()), self.still, QRectF(self.still.rect()))
+            fade = QtGui.QLinearGradient(r.topLeft(), r.bottomLeft())      # dark at the bottom: the title reads
+            fade.setColorAt(0, QtGui.QColor(0, 0, 0, 25 if self.hover else 55))
+            fade.setColorAt(1, QtGui.QColor(0, 0, 0, 175 if self.hover else 200))
+            p.setBrush(fade)
+            p.drawRect(r)
+            p.restore()
+            p.setBrush(Qt.NoBrush)
+            p.setPen(QtGui.QPen(QtGui.QColor(P["line"]), 1))
+            p.drawPath(clip)
+            p.setPen(Qt.NoPen)
+        else:
+            g = QtGui.QLinearGradient(r.topLeft(), r.bottomRight())
+            g.setColorAt(0, QtGui.QColor(P["accent"]))
+            g.setColorAt(1, QtGui.QColor(P["series"][1]))
+            p.setBrush(g)
+            p.drawRoundedRect(r, 18, 18)
+            p.setBrush(QtGui.QColor(0, 0, 0, 40 if self.hover else 70))
+            p.drawRoundedRect(r, 18, 18)
         d = 64 if self.hover else 58
         c = QRectF(r.center().x() - d / 2, r.center().y() - d / 2 - 14, d, d)
         p.setBrush(QtGui.QColor(255, 255, 255, 235))

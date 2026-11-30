@@ -32,8 +32,10 @@ from . import store
 # Instagram's own words, per page language (the account's language setting on instagram.com). Button
 # texts are compared exactly: a text that isn't listed here is never clicked. Several French words
 # per button: Instagram has used both "Suivre / Suivi(e)" and the older "S'abonner / Abonné(e)".
-# The French texts weren't seen on a live French page yet (0.1.7); a missing one fails safe and the
-# log names the buttons the row showed instead.
+# Seen live on 2026-11-30 (signed in, read only): page lang "fr", Followers rows "Supprimer",
+# Following rows and a followed profile "Suivi(e)", "Aucun résultat" in the list search, counts
+# "684 M followers" / "181 suivi(e)s" / title "684 236 360". Not seen yet: the confirm dialogs
+# ("Ne plus suivre", "Supprimer"). A missing word fails safe and the log names what the row showed.
 WORDS = {
     "en": {
         "follow": ["Follow"], "follow_back": ["Follow Back"], "following": ["Following"],
@@ -57,7 +59,9 @@ WORDS = {
         "followers_link": ["followers", "abonnés", "abonné(e)s"],
         "following_link": ["suivi(e)s", "suivis", "abonnements"],
         "no_results": r"Aucun résultat|Aucun utilisateur",
-        "gone": r"Désolé, cette page n.est pas disponible|Ce profil n.est pas disponible|page a peut-être été supprimée",
+        # seen live, signed out (2026-11-30): "Profile n’est pas disponible" / "...le profil peut avoir été supprimé."
+        "gone": r"Désolé, cette page n.est pas disponible|Profile? n.est pas disponible|"
+                r"profil peut avoir été supprimé|page a peut-être été supprimée",
         "private": r"Ce compte est privé", "verified": ["Vérifié", "Verified"],
         "count": r"followers?|abonné(?:\(e\))?s?",
     },

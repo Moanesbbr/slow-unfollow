@@ -167,6 +167,9 @@ QFrame#option {{ background: {p['field']}; border: 1px solid {p['line']}; border
 QFrame#option:hover {{ border-color: {p['faint']}; }}
 QFrame#option[selected="true"] {{ background: {p['accent_soft']}; border: 2px solid {p['accent']}; }}
 QLabel#optionCount {{ color: {p['accent']}; font-weight: 700; font-size: 12px; }}
+QLabel#stepNumber {{ background: {p['accent_soft']}; color: {p['accent']}; border-radius: 11px; min-width: 22px;
+    max-width: 22px; min-height: 22px; max-height: 22px; font-weight: 700; font-size: 12px;
+    qproperty-alignment: AlignCenter; }}
 QLabel#beta {{ color: {p['tones']['amber']}; border: 1px solid {p['tones']['amber']}; border-radius: 6px; padding: 0 6px;
     font-size: 10px; font-weight: 700; }}
 QWidget#actionBar {{ background: {p['card']}; border: 1px solid {p['line']}; border-radius: 14px; }}

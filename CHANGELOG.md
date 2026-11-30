@@ -15,6 +15,14 @@ All notable changes. Dates are YYYY-MM-DD.
   follows). The Ready step lists what stays and offers "Keep them" when famous accounts aren't kept. The
   People page's "Start the cleanup?" says what stays too, with a "Keep famous accounts" button.
 
+### Changed
+- **"Unlock with your full download" explains itself.** It says why the page is locked (SlowUnfollow only
+  reads what Instagram puts in a download, and the quick one has only followers and following), then gives
+  three numbered steps next to the video. The video tiles show a still from the video instead of a
+  gradient. On the People page, "People you engage with" says it's locked and opens the same explanation.
+- **French on Instagram, checked live** (signed in, read only): the lists, their buttons, the search and
+  the counts are read correctly. The "profile isn't available" page is now recognised in French too.
+
 ### Fixed
 - **Downloads requested for "Last year"** are caught. Instagram cuts the followers list to the date range
   but still gives the whole following list, and the check looked at both, so such a download passed as

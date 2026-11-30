@@ -211,7 +211,7 @@ class PeoplePage(QtWidgets.QWidget):
         self.eng_months = spin(6, 120, suffix=" months")
         self.t_eng = sec.add(ToggleRow("People you engage with", "You liked, commented on or messaged them.",
                                        inline("in the last", self.eng_months)))
-        self.eng_unlock = sec.add(button("Unlock with your full download", "link", self.unlock_engagement))
+        self.eng_unlock = sec.add(button("Locked: needs your full download. What's that?", "link", self.unlock_engagement))
         self.t_cf = sec.add(ToggleRow("Close Friends"))
         self.t_fav = sec.add(ToggleRow("Favorites"))
         self.t_req = sec.add(ToggleRow("Followers you asked to follow", "Your request may still be accepted."))
@@ -419,17 +419,17 @@ class PeoplePage(QtWidgets.QWidget):
 
     def unlock_engagement(self):
         """Who you like, comment on and message is only in the full download."""
-        from .unlock import DYI_URL, HOW, read_download
-        from .pages import open_url
+        from .unlock import UnlockDialog, read_download
         parts = self.ctx.full_download_in_downloads()
         if parts:
             if read_download(self, self.ctx, parts):
                 self.load_panel()
                 self.rebuild()
             return
-        if ask(self, "Needs your full download", HOW, [("open", "Request it on Instagram", "primary"),
-                                                      ("ok", "Later", None)], icon="download", color=2) == "open":
-            open_url(DYI_URL)
+        if UnlockDialog(self, self.ctx, "To keep the people you like, comment on and message, SlowUnfollow needs "
+                        "to know who they are: that's only in your full download.").exec():
+            self.load_panel()
+            self.rebuild()
 
     # ---- actions
     def star(self, u, on):
