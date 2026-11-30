@@ -18,6 +18,11 @@ except ImportError:
     HAVE_QT = False
 
 
+def QtCore_Qt():
+    from PySide6.QtCore import Qt
+    return Qt
+
+
 @unittest.skipUnless(HAVE_QT, "PySide6 not installed")
 class UiTests(unittest.TestCase):
     def setUp(self):
@@ -107,6 +112,65 @@ class UiTests(unittest.TestCase):
         self.assertEqual(menus.headline("x **" + "a" * 200 + "**")[-1], "…")
         win.hide()
         win.deleteLater()
+
+    def test_one_top_bar(self):
+        """Menus live in the window's own title bar; its empty parts drag the window, the menus don't."""
+        from PySide6 import QtWidgets
+        from slowunfollow.app import preview, procs
+        from slowunfollow.app.context import Context
+        from slowunfollow.app.main import Window
+        import random
+        from unittest import mock
+        acc = preview.demo_account(os.path.join(self.tmp.name, "home"), random.Random(1))
+        QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+        self.addCleanup(mock.patch.stopall)
+        mock.patch.object(procs, "running_for", return_value=False).start()
+        win = Window(Context(acc))
+        win.resize(1180, 800)
+        win.show()
+        QtWidgets.QApplication.processEvents()
+        tb = win.titlebar
+        self.assertTrue(win.windowFlags() & QtCore_Qt().FramelessWindowHint)
+        bar = tb.findChild(QtWidgets.QMenuBar, "topbar")
+        self.assertEqual([a.text() for a in bar.actions()], ["&File", "&View", "&Help"])
+        title_c = tb.title.mapTo(win, tb.title.rect().center())
+        menu_c = bar.mapTo(win, bar.rect().center())
+        close_c = tb.close_b.mapTo(win, tb.close_b.rect().center())
+        self.assertTrue(tb.drag_at(title_c.x(), title_c.y()))
+        self.assertFalse(tb.drag_at(menu_c.x(), menu_c.y()))
+        self.assertFalse(tb.drag_at(close_c.x(), close_c.y()))
+        self.assertEqual(tb.max_b.toolTip(), "Maximise")
+        win.apply_theme("light")
+        win.apply_theme("dark")
+        win.hide()
+        win.deleteLater()
+
+    def test_pc_rhythm_card(self):
+        """Home shows what the engine learned about the PC's hours, and hides the card until it has."""
+        from PySide6 import QtWidgets
+        from slowunfollow.app import preview
+        from slowunfollow.app.context import Context
+        from slowunfollow.app.home import HomePage
+        import random
+        acc = preview.demo_account(os.path.join(self.tmp.name, "home"), random.Random(1))
+        QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+        page = HomePage(Context(acc), lambda *a: None)
+        page.fill_rhythm({}, False)
+        self.assertTrue(page.rhythm_card.isHidden())
+        plan = {"at": 1_795_737_600, "left": 61, "hours": 7.5, "rate": 17.2, "factor": 1.0, "days": 13.4,
+                "usual": "07:00-23:00", "by_hour": [0.1] * 7 + [0.9] * 16 + [0.1]}
+        page.fill_rhythm({"plan": plan}, True)
+        self.assertFalse(page.rhythm_card.isHidden())
+        self.assertEqual(page.rhythm_badge.text(), "Learned over 13 days")
+        self.assertEqual(page.rhythm_rate.text(), "~17 actions an hour")
+        self.assertIn("7.5 h more", page.rhythm_plan.text())
+        self.assertIn("61 actions left", page.rhythm_plan.text())
+        self.assertNotIn("Not running", page.rhythm_plan.text())
+        page.fill_rhythm({"plan": dict(plan, days=0.5, left=0)}, False)
+        self.assertIn("Still learning", page.rhythm_badge.text())
+        self.assertIn("used up", page.rhythm_plan.text())
+        self.assertIn("Not running", page.rhythm_plan.text())
+        page.deleteLater()
 
     def test_how_to_videos_ship_and_open(self):
         """Both recordings are in the app and the player dialog builds for each (no internet involved)."""

@@ -7,7 +7,7 @@ from __future__ import annotations
 import os
 import time
 
-from PySide6 import QtCore, QtWidgets
+from PySide6 import QtCore, QtGui, QtWidgets
 from PySide6.QtCore import Qt
 
 from .. import engine, store, workflow
@@ -19,7 +19,51 @@ from .people_data import days_left, pending_requests, recent_rows
 from .people_list import PeopleView
 from .theme import TONES
 from .fresh import FreshBanner
-from .widgets import IconChip, RingChart, ask, button, card, label, scroll_page
+from .widgets import IconChip, RingChart, _c, ask, button, card, label, scroll_page
+
+
+class HourStrip(QtWidgets.QWidget):
+    """24 bars, one per hour: how likely this PC is on then (learned, not set), and where "now" is."""
+
+    def __init__(self):
+        super().__init__()
+        self.values = []
+        self.now = None                               # hour as a float, or None
+        self.setMinimumHeight(96)
+        self.setSizePolicy(QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Fixed)
+
+    def set(self, values, now):
+        self.values, self.now = list(values or []), now
+        self.update()
+
+    def paintEvent(self, _):
+        if len(self.values) != 24:
+            return
+        p = QtGui.QPainter(self)
+        p.setRenderHint(QtGui.QPainter.Antialiasing)
+        w, h = self.width(), self.height()
+        axis = 18                                     # room for the hour labels
+        top = 14                                      # room for the "now" label
+        slot = w / 24
+        f = QtGui.QFont(self.font())
+        f.setPixelSize(10)
+        p.setFont(f)
+        for i, v in enumerate(self.values):
+            bh = max(3.0, (h - axis - top) * v)
+            r = QtCore.QRectF(i * slot + 2, h - axis - bh, slot - 4, bh)
+            p.setPen(Qt.NoPen)
+            p.setBrush(_c("accent", 0.25 + 0.75 * v))
+            p.drawRoundedRect(r, 3, 3)
+        p.setPen(_c("faint"))
+        for hr in (0, 6, 12, 18):
+            p.drawText(QtCore.QRectF(hr * slot, h - axis + 4, slot * 3, axis - 4), Qt.AlignLeft | Qt.AlignTop,
+                       f"{hr:02d}:00")
+        if self.now is not None:
+            x = self.now * slot
+            p.setPen(QtGui.QPen(_c("text"), 1.5, Qt.DashLine))
+            p.drawLine(QtCore.QPointF(x, top), QtCore.QPointF(x, h - axis))
+            p.setPen(_c("text"))
+            p.drawText(QtCore.QRectF(x - 30, 0, 60, top), Qt.AlignCenter, "now")
 
 
 class HomePage(QtWidgets.QWidget):
@@ -91,6 +135,33 @@ class HomePage(QtWidgets.QWidget):
         cl.addWidget(self.acc_note)
         cards.addWidget(c, 3)
         lay.addLayout(cards)
+
+        # what the engine learned about when this PC is on, and how it uses it today
+        self.rhythm_badge = label("", "small")
+        self.rhythm_card, rl = card("Your PC's rhythm", action=self.rhythm_badge)
+        row = QtWidgets.QHBoxLayout()
+        row.setSpacing(22)
+        left = QtWidgets.QVBoxLayout()
+        left.setSpacing(6)
+        self.strip = HourStrip()
+        left.addWidget(self.strip)
+        self.rhythm_usual = label("", "small", wrap=True)
+        left.addWidget(self.rhythm_usual)
+        row.addLayout(left, 3)
+        right = QtWidgets.QVBoxLayout()
+        right.setSpacing(4)
+        self.rhythm_rate = label("", "big")
+        self.rhythm_plan = label("", "muted", wrap=True)
+        right.addWidget(self.rhythm_rate)
+        right.addWidget(self.rhythm_plan)
+        right.addStretch(1)
+        row.addLayout(right, 2)
+        rl.addLayout(row)
+        rl.addWidget(label("SlowUnfollow learns when this PC is usually on, so each day's actions are spread over "
+                           "the hours it will really be on: not crammed into an evening, not cut short when it goes "
+                           "to sleep. Recent days count more, weekdays and weekends apart. It stays on this PC.",
+                           "rowHint", wrap=True))
+        lay.addWidget(self.rhythm_card)
 
         # the requests you sent: Instagram's app doesn't show this list, the download does
         self.req_card, rl = card()
@@ -164,6 +235,32 @@ class HomePage(QtWidgets.QWidget):
 
     def cancel_requests(self):
         self.go("requests", "cancel_all")
+
+    # ---- the learned PC hours
+    def fill_rhythm(self, st, running):
+        plan = st.get("plan") or {}
+        by_hour = plan.get("by_hour") or []
+        self.rhythm_card.setVisible(len(by_hour) == 24)
+        if len(by_hour) != 24:
+            return
+        days = plan.get("days", 0)
+        at = time.localtime(plan.get("at") or time.time())
+        weekend = at.tm_wday >= 5
+        now = time.localtime()
+        self.strip.set(by_hour, now.tm_hour + now.tm_min / 60)
+        self.rhythm_badge.setText(f"Learned over {days:.0f} {plural(round(days), 'day')}" if days >= 2
+                                  else "Still learning: it gets sharper over the first week")
+        self.rhythm_usual.setText(f"Usually on ({'weekends' if weekend else 'weekdays'}): {plan.get('usual') or '–'}")
+        rate, left, hours = plan.get("rate", 0), plan.get("left", 0), plan.get("hours", 0)
+        self.rhythm_rate.setText(f"~{rate:.0f} actions an hour")
+        if not left:
+            text = "Today's limit is used up: it carries on when the 24 h window resets."
+        else:
+            text = (f"This PC is likely on about {hours:.1f} h more in this 24 h window, so the {left} "
+                    f"{plural(left, 'action')} left are spread over those hours.")
+        if not running:
+            text += " (Not running now: the pace picks up from here when it does.)"
+        self.rhythm_plan.setText(text)
 
     # ---- the two workflows
     def fill_workflow(self):
@@ -248,6 +345,7 @@ class HomePage(QtWidgets.QWidget):
             age = ctx.days_since_export()
             self.acc_note.setText(f"From your Instagram download of {s.taken_at}"
                                   + (f" ({age} days ago)" if age else ""))
+        self.fill_rhythm(st, running and not paused)
         self.fill_workflow()
         self.fresh.refresh()
         self.recent.set_rows(recent_rows(self.ctx.done_log()))

@@ -81,9 +81,64 @@ def build(win, on_quit):
 
     pill = button("", "updatePill", lambda: win.updater.show_dialog(), "A new version of SlowUnfollow is out")
     pill.hide()
-    bar.setCornerWidget(pill, Qt.TopRightCorner)
     bar.update_button = pill
+    bar.setSizePolicy(QtWidgets.QSizePolicy.Fixed, QtWidgets.QSizePolicy.Preferred)
     return bar
+
+
+class TitleBar(QtWidgets.QWidget):
+    """The window's one top bar, in place of Windows' own title bar (like VS Code): logo, the menus,
+    the title, the Update button, and minimise / maximise / close. Empty parts drag the window
+    (winframe.native_event asks drag_at); double-click maximises, as Windows does it."""
+    HEIGHT = 34
+
+    def __init__(self, win, bar, logo):
+        super().__init__()
+        self.win = win
+        self.setObjectName("titlebar")
+        self.setAttribute(Qt.WA_StyledBackground, True)
+        self.setFixedHeight(self.HEIGHT)
+        lay = QtWidgets.QHBoxLayout(self)
+        lay.setContentsMargins(12, 0, 0, 0)
+        lay.setSpacing(6)
+        self.logo = QtWidgets.QLabel()
+        self.logo.setPixmap(logo)
+        lay.addWidget(self.logo)
+        lay.addWidget(bar)
+        lay.addStretch(1)
+        self.title = label("SlowUnfollow", "titleText")
+        self.title.setTextInteractionFlags(Qt.NoTextInteraction)
+        lay.addWidget(self.title)
+        lay.addStretch(1)
+        lay.addWidget(bar.update_button)
+        self.min_b = button("", "winBtn", win.showMinimized, "Minimise")
+        self.max_b = button("", "winBtn", self.toggle_max, "Maximise")
+        self.close_b = button("", "winClose", win.close, "Close (SlowUnfollow stays in the tray)")
+        for b in (self.min_b, self.max_b, self.close_b):
+            b.setFocusPolicy(Qt.NoFocus)
+            b.setCursor(Qt.ArrowCursor)
+            b.setIconSize(QtCore.QSize(10, 10))
+            lay.addWidget(b)
+        self.restyle()
+
+    def toggle_max(self):
+        self.win.showNormal() if self.win.isMaximized() else self.win.showMaximized()
+
+    def restyle(self):
+        col = theme.P["text"]
+        self.min_b.setIcon(QtGui.QIcon(theme.glyph_pixmap("win_min", col, 10)))
+        self.close_b.setIcon(QtGui.QIcon(theme.glyph_pixmap("win_close", col, 10)))
+        self.update_max()
+
+    def update_max(self):
+        big = self.win.isMaximized()
+        self.max_b.setIcon(QtGui.QIcon(theme.glyph_pixmap("win_restore" if big else "win_max", theme.P["text"], 10)))
+        self.max_b.setToolTip("Restore" if big else "Maximise")
+
+    def drag_at(self, x, y):
+        """True where a press should move the window: the bar's empty space, the logo and the title."""
+        w = self.win.childAt(QtCore.QPoint(int(x), int(y)))
+        return w is None or w in (self, self.logo, self.title)
 
 
 # ------------------------------------------------------------------------------ help: logs, feedback

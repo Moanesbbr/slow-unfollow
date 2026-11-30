@@ -99,6 +99,10 @@ class Window(QtWidgets.QWidget):
         self.setObjectName("root")
         self.setWindowTitle("SlowUnfollow")
         self.setWindowIcon(make_icon("blue"))
+        # one bar at the top: the app draws the title bar (menus in it); winframe gives the window back
+        # Windows' frame behaviour (snap, resize, shadow). Without Windows' API it's a plain borderless bar.
+        self.setWindowFlags(self.windowFlags() | Qt.FramelessWindowHint)
+        self.own_frame = False
         self.resize(1180, 800)
         self.setMinimumSize(980, 640)
         outer = QtWidgets.QVBoxLayout(self)              # menu bar, then sidebar + pages, then the update bar
@@ -159,8 +163,9 @@ class Window(QtWidgets.QWidget):
         self._side_icons()
         self.stack = QtWidgets.QStackedWidget()
         root.addWidget(self.stack, 1)
-        bar = menus.build(self, lambda: quit_all(self.ctx))     # File, View, Help across the top
-        outer.setMenuBar(bar)
+        bar = menus.build(self, lambda: quit_all(self.ctx))     # File, View, Help in the window's own top bar
+        self.titlebar = menus.TitleBar(self, bar, logo_pixmap(18))
+        outer.insertWidget(0, self.titlebar)
         self.update_bar = menus.UpdateBar(self)                  # shown only while a new version is out
         outer.addWidget(self.update_bar)
         self.updater = menus.Updater(self, bar.update_button, self.update_bar)
@@ -285,6 +290,7 @@ class Window(QtWidgets.QWidget):
         winframe.style(self)
         self._side_icons()
         self.update_bar.restyle()
+        self.titlebar.restyle()
         for w in self.findChildren(QtWidgets.QWidget):
             w.update()
         self.tick()
@@ -426,10 +432,30 @@ class Window(QtWidgets.QWidget):
 
     def showEvent(self, e):
         super().showEvent(e)
-        if not getattr(self, "_framed", False):     # the title bar in the app's colours, once it exists
-            self._framed = winframe.style(self) or True
+        if not getattr(self, "_framed", False):     # Windows' frame back around our own title bar, once
+            self._framed = True
+            if QtGui.QGuiApplication.platformName() == "windows":
+                self.own_frame = True                # before: Windows asks for the frame at once
+                self.own_frame = winframe.own_title_bar(self)
+            winframe.style(self)                    # dark / light frame border
         if getattr(self, "ready", False):           # build the current page now that it can be seen
             self._show(self.nav.currentRow())
+
+    def nativeEvent(self, event_type, message):
+        """Our own title bar inside Windows' frame: which parts drag the window, where the edges resize."""
+        if getattr(self, "own_frame", False) and bytes(event_type) == b"windows_generic_MSG":
+            try:
+                r = winframe.native_event(self, message, self.titlebar.height(), self.titlebar.drag_at)
+            except Exception:                       # never let a frame detail break the window
+                r = None
+            if r is not None:
+                return r
+        return super().nativeEvent(event_type, message)
+
+    def changeEvent(self, e):
+        if e.type() == QtCore.QEvent.WindowStateChange:
+            self.titlebar.update_max()
+        super().changeEvent(e)
 
     def bring_up(self):
         self.show()

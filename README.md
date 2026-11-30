@@ -55,6 +55,7 @@ your PC.
 | ⭐ **Keep anyone** | One star keeps a person for good, even in the middle of a cleanup. Mutuals and Close Friends are kept automatically |
 | 👀 **Everyone in one list** | Who goes and why, who stays and why, what's done, and who stopped following you since your last download. The list updates as you switch filters |
 | 🏠 **Calm at a glance** | Progress and days left, today against the daily limit, your numbers, recent actions in plain words ("Removed · 3 min ago") |
+| 🕰️ **Learns your PC's rhythm** | It notices when this PC is usually on (in 10-minute slots, recent days counting more, weekdays and weekends apart) and spreads each day's actions over the hours it will really be on: not crammed into an evening, not cut short when it sleeps. Home shows the learned 24-hour pattern and today's pace. It stays on your PC |
 | 🧭 **Set up in 4 steps** | Your data → your goal → who stays → sign in. It explains what will happen first and starts with Windows by default |
 | 💬 **Keep who you talk to** | With your full download: keep people you liked, commented on, messaged or answered a poll of in the last N months. Each row says how ("You: 3 messages, liked 14 posts · last Oct 2026") |
 | 📅 **Year by year** | New followers, likes, comments, messages, stories and posts per year; who you message most, whose posts you like and whose stories you answer most, year by year; **Lost touch**: people you used to message a lot and haven't in a year (keep them all in one click); saved as an image to share (names only if you choose) |
@@ -191,7 +192,8 @@ Then it works in the tray, starts with Windows, and you can forget it until it's
   Otherwise it clicks nothing and tells you what to change.
 - **Limits per hour and per 24 h.** 150–200 actions a day at most on the normal pace (60–100 on
   gentle). Gaps are irregular, with breaks every 8–15 actions and longer ones every 25–60. Each day
-  starts and stops at a different time, and some days are lighter.
+  starts and stops at a different time, and some days are lighter. The pace follows the hours your
+  PC is usually on (learned, not set), so a day's actions are spread out instead of bunched up.
 - **It stops on any sign of trouble.** An "action blocked" message, or two clicks with no visible
   effect, means a 48 h pause and then half speed for 3 days. On a login page or a security check it
   stops and asks you; it never solves those itself.

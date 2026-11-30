@@ -5,4 +5,4 @@ password to tell you who follows whom. This package holds the parts that don't t
 browser: reading the export, statistics, cleanup rules, the safe list and comparing two exports.
 """
 
-__version__ = "0.1.2"
+__version__ = "0.1.3"

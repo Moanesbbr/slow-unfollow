@@ -2,9 +2,16 @@
 
 All notable changes. Dates are YYYY-MM-DD.
 
-## [Unreleased]
+## [0.1.3] - 2026-11-30
 
 ### Added
+- **One bar at the top:** File, View and Help sit in the window's own title bar with minimise,
+  maximise and close (like VS Code), instead of a second bar under Windows' title bar. Dragging,
+  double-click to maximise, snapping, resizing from the edges, the shadow and rounded corners work as
+  in any Windows window.
+- **Your PC's rhythm** on Home: what SlowUnfollow has learned about when this PC is usually on (a
+  24-hour strip with "now", the usual hours, how many days it's learned from) and how today's pace
+  follows from it ("likely on about 7.5 h more, so the 61 actions left are spread over those hours").
 - **Two short how-to videos, played inside the app:** requesting only "Followers and following"
   (setup's "Watch how it's done", the step-by-step dialog) and requesting the full download (the Year
   by year, Messages, Memories and Security pages). Real screen recordings of Instagram's export page

@@ -51,6 +51,10 @@ ICONS = {
 }
 
 
+# the window's own minimise / maximise / restore / close buttons (Windows' "Chrome" glyphs)
+ICONS.update({"win_min": "", "win_max": "", "win_restore": "", "win_close": ""})
+
+
 def set_mode(mode):
     """Switch the palette ('dark' or 'light'). Call qss() again and repaint afterwards."""
     global MODE
@@ -216,7 +220,13 @@ QMenu::item:selected {{ background: {p['select']}; }}
 QMenu::item:disabled {{ color: {p['faint']}; }}
 QMenu::separator {{ height: 1px; background: {p['line']}; margin: 5px 8px; }}
 QMenu::indicator {{ width: 14px; height: 14px; left: 4px; }}
-QMenuBar#topbar {{ background: {p['side']}; color: {p['muted']}; border-bottom: 1px solid {p['line']}; padding: 2px 8px; }}
+QWidget#titlebar {{ background: {p['side']}; border-bottom: 1px solid {p['line']}; }}
+QLabel#titleText {{ color: {p['muted']}; font-size: 12px; }}
+QPushButton#winBtn, QPushButton#winClose {{ background: transparent; border: none; border-radius: 0;
+    min-width: 46px; max-width: 46px; min-height: 34px; max-height: 34px; padding: 0; }}
+QPushButton#winBtn:hover {{ background: {p['hover']}; }}
+QPushButton#winClose:hover {{ background: #c42b1c; }}
+QMenuBar#topbar {{ background: transparent; color: {p['muted']}; border: none; padding: 2px 0; }}
 QMenuBar#topbar::item {{ background: transparent; padding: 5px 10px; border-radius: 6px; }}
 QMenuBar#topbar::item:selected, QMenuBar#topbar::item:pressed {{ background: {p['hover']}; color: {p['text']}; }}
 QPushButton#updatePill {{ background: {p['accent_soft']}; color: {p['accent']}; border: 1px solid {p['accent']};
