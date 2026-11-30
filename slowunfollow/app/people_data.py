@@ -98,9 +98,10 @@ def pending_requests(snap, done_names=()):
 
 def action_row(a, starred=False, sent_ts=None):
     if a.kind == "remove":
-        sub, pill, tone = ("You follow each other" if a.even_mutual else "Follows you, you don't follow them"), "Remove", 1
+        # "Will …", not "Remove": a badge that reads like a button made people think a click acts at once
+        sub, pill, tone = ("You follow each other" if a.even_mutual else "Follows you, you don't follow them"), "Will remove", 1
     elif a.kind == "unfollow":
-        sub, pill, tone = ("You follow each other" if a.even_mutual else "Doesn't follow you back"), "Unfollow", 5
+        sub, pill, tone = ("You follow each other" if a.even_mutual else "Doesn't follow you back"), "Will unfollow", 5
     else:
         return {"u": a.username, "sub": f"Request you sent · {waiting(sent_ts)}", "pill": "Cancel request",
                 "tone": 3, "cat": "request", "star": starred, "can_star": True}
@@ -161,7 +162,7 @@ def people_rows(snap, plan, done, safe, prev=None, cancel_requests=False, activi
         text = KEEP_WORDS.get(reason, "Followed recently" if reason.startswith("newer than") else reason.capitalize())
         for u in users:
             if u not in seen:
-                kept.append(_with_engagement({"u": u, "sub": text, "pill": "Kept", "tone": 4, "cat": "kept",
+                kept.append(_with_engagement({"u": u, "sub": text, "pill": "Stays", "tone": 4, "cat": "kept",
                                               "star": u in safe_names, "can_star": True}, activity))
                 seen.add(u)
     rows.extend(sorted(kept, key=lambda r: (not r["star"], r["u"])))

@@ -53,6 +53,10 @@ class PeopleModel(RowsModel):
                 self.dataChanged.emit(ix, ix)
 
 
+# chips that cover several categories: "go" is everyone the cleanup acts on
+GROUPS = {"go": ("unfollow", "remove")}
+
+
 class PeopleFilter(QtCore.QSortFilterProxyModel):
     def __init__(self):
         super().__init__()
@@ -73,7 +77,7 @@ class PeopleFilter(QtCore.QSortFilterProxyModel):
 
     def filterAcceptsRow(self, row, parent):
         r = self.sourceModel().rows[row]
-        if self.cat != "all" and r.get("cat") != self.cat:
+        if self.cat != "all" and r.get("cat") not in GROUPS.get(self.cat, (self.cat,)):
             return False
         return not self.text or self.text in r["u"] or self.text in (r.get("sub") or "").lower()
 
@@ -255,6 +259,8 @@ class PeopleList(QtWidgets.QWidget):
         self.view = PeopleView(empty)
         self.view.starToggled.connect(self.starToggled)
         lay.addWidget(self.view, 1)
+        if self.chips:                                  # the list opens on the first chip, whatever it is
+            self.view.proxy.set(cat=next(iter(self.chips)))
 
     def set_rows(self, rows):
         self.view.set_rows(rows)
@@ -262,7 +268,7 @@ class PeopleList(QtWidgets.QWidget):
         for r in rows:
             counts[r.get("cat")] = counts.get(r.get("cat"), 0) + 1
         for key, b in self.chips.items():
-            n = len(rows) if key == "all" else counts.get(key, 0)
+            n = len(rows) if key == "all" else sum(counts.get(k, 0) for k in GROUPS.get(key, (key,)))
             b.setText(f"{self.chip_names[key]}  {n:,}")
             b.setVisible(key == "all" or n > 0 or b.isChecked())
 

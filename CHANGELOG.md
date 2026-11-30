@@ -2,6 +2,18 @@
 
 All notable changes. Dates are YYYY-MM-DD.
 
+## [Unreleased]
+
+### Changed
+- **People says plainly who stays and who goes.** A tester picked "Keep only mutuals", saw mutuals under
+  "All" and thought they would go too. Now:
+  - a summary above the list: "314 stay" (mutuals, and who your choices and stars keep) and "1,306 go"
+    (how many you unfollow, how many followers are removed), with a bar; a click shows those people;
+  - no "All" tab: the list opens on **Goes**; mutuals are only under **Stays**;
+  - the goal cards say "1,306 go", not a bare number that read as "1,306 kept";
+  - badges say *Will unfollow* / *Will remove* / *Stays*, so a badge no longer looks like a button that
+    acts at once.
+
 ## [0.1.3] - 2026-11-30
 
 ### Added

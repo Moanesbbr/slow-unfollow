@@ -113,6 +113,41 @@ class UiTests(unittest.TestCase):
         win.hide()
         win.deleteLater()
 
+    def test_people_says_who_stays_and_who_goes(self):
+        """A tester read "Keep only mutuals 1,306" as 1,306 kept: the page now says stay / go in words,
+        and a click on either half shows those people."""
+        from PySide6 import QtWidgets
+        from slowunfollow.app import preview
+        from slowunfollow.app.context import Context
+        from slowunfollow.app.people import PeoplePage
+        import random
+        acc = preview.demo_account(os.path.join(self.tmp.name, "home"), random.Random(1))
+        QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+        page = PeoplePage(Context(acc), lambda *a: None)
+        page.refresh()
+        c = page.plan.counts()
+        goes = c.get("unfollow", 0) + c.get("remove", 0)
+        self.assertGreater(goes, 0)
+        self.assertEqual(page.stay_go.go_.head.text(), f"{goes:,} go")
+        self.assertIn(" stay", page.stay_go.stay.head.text())
+        self.assertIn("mutual", page.stay_go.stay.text.text())
+        self.assertTrue(page.goal.cards["keep-mutuals"].count.text().endswith(" go"))
+        # no "All" tab: it opens on who goes, and no one who stays (mutuals) is in that view
+        self.assertNotIn("all", page.list.chips)
+        self.assertTrue(page.list.chips["go"].isChecked())
+        self.assertEqual(page.list.chips["go"].text(), f"Goes  {goes:,}")
+        proxy = page.list.view.proxy
+        shown = [proxy.sourceModel().rows[proxy.mapToSource(proxy.index(i, 0)).row()] for i in range(proxy.rowCount())]
+        self.assertEqual(len(shown), goes)
+        self.assertEqual({r["cat"] for r in shown}, {"unfollow", "remove"} & {r["cat"] for r in shown})
+        self.assertFalse(any(r["cat"] == "kept" for r in shown))
+        page.stay_go.picked.emit("kept")
+        self.assertTrue(page.list.chips["kept"].isChecked())
+        self.assertTrue(page.list.chips["kept"].text().startswith("Stays"))
+        page.stay_go.picked.emit("go")
+        self.assertTrue(page.list.chips["go"].isChecked())
+        page.deleteLater()
+
     def test_one_top_bar(self):
         """Menus live in the window's own title bar; its empty parts drag the window, the menus don't."""
         from PySide6 import QtWidgets

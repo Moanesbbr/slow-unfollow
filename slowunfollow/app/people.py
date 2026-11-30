@@ -23,8 +23,9 @@ from .filters import Chips, OptionGroup, Section, ToggleRow, date_edit, inline, 
 from .pages import ensure_risk_accepted
 from .people_data import days_left, goal_counts, people_rows
 from .people_list import PeopleList
+from ..words import plural
 from .theme import TONES
-from .widgets import ask, button, label
+from .widgets import _c, ask, button, label, series
 
 GOALS = [
     ("keep-mutuals", "Keep only mutuals",
@@ -41,8 +42,106 @@ START_OVER = [
 ]
 GOAL_KEYS = {k for k, _, _ in GOALS}
 START_OVER_KEYS = {k for k, _, _ in START_OVER}
-CHIPS = [("all", "All"), ("remove", "Will remove"), ("unfollow", "Will unfollow"), ("kept", "Kept"),
+# No "All": it mixed who goes with the mutuals who stay, and a mutual seen there read as "mutuals go
+# too". The list opens on who goes; who stays has its own chip.
+CHIPS = [("go", "Goes"), ("unfollow", "Will unfollow"), ("remove", "Will remove"), ("kept", "Stays"),
          ("done", "Done"), ("left", "Left you")]
+
+
+class _Half(QtWidgets.QFrame):
+    """One side of the summary: a big number with a word, a line on who it is. Click: filter the list."""
+    clicked = QtCore.Signal()
+
+    def __init__(self, align):
+        super().__init__()
+        self.setCursor(QtCore.Qt.PointingHandCursor)
+        lay = QtWidgets.QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(1)
+        self.head = label("", "h2")
+        self.text = label("", "small", wrap=True)
+        for w in (self.head, self.text):
+            w.setAlignment(align)
+            w.setTextInteractionFlags(QtCore.Qt.NoTextInteraction)
+            w.setAttribute(QtCore.Qt.WA_TransparentForMouseEvents)
+            lay.addWidget(w)
+
+    def mouseReleaseEvent(self, e):
+        if e.button() == QtCore.Qt.LeftButton:
+            self.clicked.emit()
+
+
+class SplitBar(QtWidgets.QWidget):
+    """Stays / will unfollow / will remove as one bar, in the badges' colours."""
+
+    def __init__(self):
+        super().__init__()
+        self.parts = []
+        self.setFixedHeight(8)
+
+    def set(self, parts):
+        self.parts = parts                             # [(count, colour)]
+        self.update()
+
+    def paintEvent(self, _):
+        from PySide6 import QtGui
+        total = sum(n for n, _ in self.parts)
+        if not total:
+            return
+        p = QtGui.QPainter(self)
+        p.setRenderHint(QtGui.QPainter.Antialiasing)
+        path = QtGui.QPainterPath()
+        path.addRoundedRect(QtCore.QRectF(self.rect()), 4, 4)
+        p.setClipPath(path)
+        x = 0.0
+        for n, colour in self.parts:
+            w = self.width() * n / total
+            p.fillRect(QtCore.QRectF(x, 0, w + 0.5, self.height()), _c(colour))
+            x += w
+
+
+class StayGoSummary(QtWidgets.QFrame):
+    """The answer to "what will this do?" above the list: who stays, who goes, and what each means.
+    People read "Keep only mutuals" and expected the list to show their mutuals; this says it plainly."""
+    picked = QtCore.Signal(str)
+
+    def __init__(self):
+        super().__init__()
+        self.setObjectName("card")
+        lay = QtWidgets.QVBoxLayout(self)
+        lay.setContentsMargins(18, 14, 18, 14)
+        lay.setSpacing(8)
+        row = QtWidgets.QHBoxLayout()
+        self.stay = _Half(QtCore.Qt.AlignLeft)
+        self.go_ = _Half(QtCore.Qt.AlignRight)
+        self.stay.clicked.connect(lambda: self.picked.emit("kept"))
+        self.go_.clicked.connect(lambda: self.picked.emit("go"))
+        row.addWidget(self.stay, 1)
+        row.addWidget(self.go_, 1)
+        lay.addLayout(row)
+        self.bar = SplitBar()
+        lay.addWidget(self.bar)
+
+    def set(self, rows):
+        kept = [r for r in rows if r.get("cat") == "kept"]
+        unf = sum(1 for r in rows if r.get("cat") == "unfollow")
+        rem = sum(1 for r in rows if r.get("cat") == "remove")
+        mutual = sum(1 for r in kept if r.get("sub", "").startswith("You follow each other"))
+        green, c_unf, c_rem = TONES["green"], series(5), series(1)      # the badges' colours
+
+        def dot(c):
+            return f"<span style='color:{c}'>●</span>&nbsp;"
+        self.stay.head.setText(f"<span style='color:{green}'>{len(kept):,}</span> stay")
+        other = len(kept) - mutual
+        self.stay.text.setText(dot(green) + (", ".join(x for x in (
+            f"{mutual:,} {plural(mutual, 'mutual')}" if mutual else "",
+            f"{other:,} kept by your choices and stars" if other else "") if x) or "Nobody is kept"))
+        self.go_.head.setText(f"{unf + rem:,} go")
+        self.go_.text.setText(" &nbsp;".join(x for x in (
+            f"{dot(c_unf)}{unf:,} you unfollow" if unf else "",
+            f"{dot(c_rem)}{rem:,} {plural(rem, 'follower')} removed" if rem else "")
+            if x) or "Nobody, with these choices")
+        self.bar.set([(len(kept), green), (unf, c_unf), (rem, c_rem)])
 
 
 class PeoplePage(QtWidgets.QWidget):
@@ -66,7 +165,11 @@ class PeoplePage(QtWidgets.QWidget):
         right = QtWidgets.QVBoxLayout()
         right.setSpacing(12)
         right.addWidget(label("People", "h1"))
-        right.addWidget(label("Your followers and the people you follow. Star anyone to keep them.", "muted"))
+        right.addWidget(label("Pick what to do on the left. The list shows who stays and who goes; nothing happens "
+                              "on Instagram until you press Start cleanup. Star anyone to keep them.", "muted", wrap=True))
+        self.stay_go = StayGoSummary()
+        self.stay_go.picked.connect(self.show_part)
+        right.addWidget(self.stay_go)
         self.list = PeopleList(CHIPS, "Nobody here")
         self.list.starToggled.connect(self.star)
         right.addWidget(self.list, 1)
@@ -257,12 +360,13 @@ class PeoplePage(QtWidgets.QWidget):
         names = {d[0] for d in done}
         self.plan = rules.build_plan(ctx.snap, self.settings, ctx.safe, names, activity=ctx.activity)
         for key, counts in goal_counts(ctx.snap, self.settings, ctx.safe, names, ctx.activity).items():
-            self.goal.set_count(key, f"{sum(counts.values()):,}")
+            self.goal.set_count(key, f"{sum(counts.values()):,} go")   # not a bare number: read as "kept"
         bar = self.list.view.verticalScrollBar()
         pos = bar.value()
-        self.list.set_rows([r for r in people_rows(ctx.snap, self.plan, done, ctx.safe, ctx.prev,
-                                                   activity=ctx.activity)
-                            if r["cat"] != "request"])
+        rows = [r for r in people_rows(ctx.snap, self.plan, done, ctx.safe, ctx.prev, activity=ctx.activity)
+                if r["cat"] != "request"]
+        self.list.set_rows(rows)
+        self.stay_go.set(rows)
         bar.setValue(pos)
         if ctx.activity:                               # how many people the "engage with" switch covers
             from ..activity import last_engaged
@@ -290,6 +394,10 @@ class PeoplePage(QtWidgets.QWidget):
         self.apply_b.setText("Update cleanup" if current else "Start cleanup")
         self.apply_b.setVisible(bool(n) and (self.changed or not current))
         self.waiting_on_requests = waiting_on_requests
+
+    def show_part(self, part):
+        """From the summary: "kept" shows who stays, "go" who goes."""
+        self.list.select(part)
 
     def unlock_engagement(self):
         """Who you like, comment on and message is only in the full download."""

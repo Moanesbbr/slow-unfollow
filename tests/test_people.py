@@ -65,8 +65,8 @@ class PlainWords(Base):
         safe.add("star_me")
         plan = rules.build_plan(snap, {"preset": "keep-mutuals"}, safe, set())
         rows = {r["u"]: r for r in pd.people_rows(snap, plan, [("done1", "Removed", 1, None)], safe, old)}
-        self.assertEqual((rows["fan1"]["cat"], rows["fan1"]["pill"]), ("remove", "Remove"))
-        self.assertEqual((rows["nofb"]["cat"], rows["nofb"]["pill"]), ("unfollow", "Unfollow"))
+        self.assertEqual((rows["fan1"]["cat"], rows["fan1"]["pill"]), ("remove", "Will remove"))
+        self.assertEqual((rows["nofb"]["cat"], rows["nofb"]["pill"]), ("unfollow", "Will unfollow"))
         self.assertEqual(rows["anna"]["sub"], "You follow each other")
         self.assertEqual(rows["cf"]["sub"], "Close friend")
         self.assertTrue(rows["star_me"]["star"])
