@@ -88,7 +88,7 @@ class Setup(QtWidgets.QWidget):
             row.addWidget(col, 1)
             row.addStretch(0)
             lay.addLayout(row, 1)
-            if name == "data":                     # downloads + how-to can be taller than the window: scroll
+            if name in ("data", "keep"):           # taller than a small window: scroll
                 area = QtWidgets.QScrollArea()
                 area.setWidgetResizable(True)
                 area.setFrameShape(QtWidgets.QFrame.NoFrame)
@@ -383,6 +383,8 @@ class Setup(QtWidgets.QWidget):
     def settings(self):
         s = dict(self.ctx.cfg["rules"])
         s.update(preset=self.goal, cancel_requests=self.cancel.isChecked())
+        if getattr(self, "keep_loaded", False):          # the "Always keep" switches, once shown
+            s.update(self.keep_card.values())
         return s
 
     # ---- who stays
@@ -390,6 +392,10 @@ class Setup(QtWidgets.QWidget):
         lay.addWidget(label("Who should stay?", "h1"))
         self.keep_sub = label("", "muted", wrap=True)
         lay.addWidget(self.keep_sub)
+        from .keep_card import KeepCard
+        self.keep_card = KeepCard()                      # famous accounts etc.: asked about before it starts
+        self.keep_card.changed.connect(self.fill_keep)
+        lay.addWidget(self.keep_card)
         self.keep_list = PeopleList((("all", "Everyone who goes"), ("remove", "Will remove"),
                                      ("unfollow", "Will unfollow"), ("request", "Requests")), "Nobody goes")
         self.keep_list.starToggled.connect(self._star)
@@ -400,14 +406,17 @@ class Setup(QtWidgets.QWidget):
 
     def fill_keep(self):
         ctx = self.ctx
+        if not getattr(self, "keep_loaded", False):
+            self.keep_card.load(ctx.cfg["rules"], ctx.snap)
+            self.keep_loaded = True
         self.plan = rules.build_plan(ctx.snap, self.settings(), ctx.safe, ctx.done())
         kept = self.plan.kept
         bits = [f"{len(kept[k]):,} {w}" for k, w in (("mutual", "mutuals"), ("close friend", "Close Friends"),
                                                        ("you sent them a follow request", "people you sent a request to"))
                 if kept.get(k)]
-        self.keep_sub.setText("Kept automatically: " + ", ".join(bits) + ". Star anyone below to keep them too. "
-                              "You can change this any time on the People page." if bits else
-                              "Star anyone below to keep them. You can change this any time.")
+        self.keep_sub.setText("Kept automatically: " + ", ".join(bits) + ". Choose who else always stays, and "
+                              "star anyone in the list to keep them too." if bits else
+                              "Choose who always stays, and star anyone in the list to keep them too.")
         # only people something will happen to (pending requests only when they'll be cancelled)
         rows = [r for r in people_rows(ctx.snap, self.plan, [], ctx.safe)
                 if r["cat"] in ("remove", "unfollow") or (r["cat"] == "request" and r["pill"] != "Waiting")]
@@ -528,14 +537,30 @@ class Setup(QtWidgets.QWidget):
             lines.append(("send", 3, f"Cancels {c['cancel_request']:,} old follow requests"))
         n = sum(c.values())
         lines.append(("clock", 4, f"About {days_left(n, cfg)} days, {lim[0]}–{lim[1]} a day, only while your PC is on"))
-        lines.append(("star_fill", 0, "Everyone you starred, your mutuals and Close Friends stay"))
+        from .keep_card import kept_summary
+        bits, famous_unkept = kept_summary(self.settings())
+        lines.append(("star_fill", 0, "Stay: everyone you starred, your mutuals"
+                      + "".join(f", {b}" for b in bits)))
+        if famous_unkept:
+            lines.append(("flag", 3, "Famous accounts aren't kept (verified, or with many followers)"))
         if session.status(self.ctx.account).get("state") != "ok":
             lines.append(("lock", 5, "You still need to sign in: it waits for you (Settings → Sign in)"))
         for icon, col, text in lines:
             row = QtWidgets.QHBoxLayout()
             row.addWidget(IconChip(icon, col, 32))
             row.addWidget(label(text, "rowTitle", wrap=True), 1)
+            if icon == "flag":
+                row.addWidget(button("Keep them", None, self.keep_famous))
             self.ready_rows.addLayout(row)
+
+    def keep_famous(self):
+        """Ready page: keep verified accounts and accounts with 30,000+ followers, in one click."""
+        if not getattr(self, "keep_loaded", False):
+            self.keep_card.load(self.ctx.cfg["rules"], self.ctx.snap)
+            self.keep_loaded = True
+        self.keep_card.t_ver.set_on(True)
+        self.keep_card.t_big.set_on(True)
+        self.fill_ready()
 
     def finish(self, start):
         ctx = self.ctx

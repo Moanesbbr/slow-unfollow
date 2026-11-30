@@ -21,6 +21,7 @@ from ..stats import follow_bursts
 from . import procs
 from .filters import Chips, OptionGroup, Section, ToggleRow, date_edit, inline, panel, spin
 from .pages import ensure_risk_accepted
+from .keep_card import kept_summary
 from .people_data import days_left, goal_counts, people_rows
 from .people_list import PeopleList
 from ..words import plural
@@ -206,7 +207,7 @@ class PeoplePage(QtWidgets.QWidget):
         sec.add(self.goal)
         lay.addWidget(sec)
 
-        sec = Section("Always keep")
+        sec = self.keep_sec = Section("Always keep")
         self.eng_months = spin(6, 120, suffix=" months")
         self.t_eng = sec.add(ToggleRow("People you engage with", "You liked, commented on or messaged them.",
                                        inline("in the last", self.eng_months)))
@@ -437,6 +438,16 @@ class PeoplePage(QtWidgets.QWidget):
         self.ctx.save_safe()
         self.rebuild()
 
+    def show_keep(self):
+        """Open "Always keep" in the side panel and bring it into view, famous accounts first."""
+        self.keep_sec.head.setChecked(True)
+        w = self.keep_sec.parentWidget()
+        while w is not None and not isinstance(w, QtWidgets.QScrollArea):
+            w = w.parentWidget()
+        if w is not None:
+            w.ensureWidgetVisible(self.t_ver, 0, 40)
+        self.t_ver.switch.setFocus()
+
     def apply(self):
         ctx, acc = self.ctx, self.ctx.account
         acts = [a for a in self.plan.actions if a.kind in ("remove", "unfollow")]
@@ -457,6 +468,11 @@ class PeoplePage(QtWidgets.QWidget):
         else:
             title = "Start the cleanup?"
             text = f"{after}, about {days_left(len(acts), ctx.cfg)} days, only while your PC is on."
+        bits, famous_unkept = kept_summary(self.settings)       # asked about a lot: say it before it starts
+        text += "\n\nStay: everyone you starred, your mutuals" + "".join(f", {b}" for b in bits) + "."
+        if famous_unkept:
+            text += ("\nFamous accounts aren't kept. To keep them, turn on Verified accounts or Big accounts under "
+                     "Always keep.")
         if now["remove"]:
             text += f"\n\nRemovals can't be undone: type {now['remove']} to confirm."
         if self.waiting_on_requests:
@@ -464,8 +480,13 @@ class PeoplePage(QtWidgets.QWidget):
             buttons = [("no", "Cancel", None), ("after", "After the requests", None), ("now", "Switch now", "primary")]
         else:
             buttons = [("no", "Cancel", None), ("now", "Update cleanup" if current else "Start cleanup", "primary")]
+        if famous_unkept:
+            buttons.insert(1, ("keep", "Keep famous accounts", None))
         choice = ask(self, title, text, buttons, icon="sync" if current else "play", color=0,
                      number=now["remove"] or None)
+        if choice == "keep":
+            self.show_keep()
+            return
         if choice not in ("now", "after"):
             return
         ctx.cfg["rules"].update(self.settings)
