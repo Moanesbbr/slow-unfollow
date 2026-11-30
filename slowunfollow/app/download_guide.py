@@ -17,14 +17,15 @@ VIDEO_URL = "https://www.youtube.com/watch?v=f7uGuV4Rsdw"      # "How To Downloa
 
 # (caption, kind of drawing)
 STEPS = [
-    ("Open Instagram's <b>Download your information</b> page (the button below opens it). Sign in if asked: "
-     "it's Instagram's own site.", "start"),
-    ("Choose <b>Download or transfer information</b>, your Instagram account, then <b>Some of your "
-     "information</b>. Not “All available information”: that one is huge and slow.", "some"),
-    ("Tick only <b>Followers and following</b>. Nothing else is needed.", "tick"),
-    ("<b>Download to device</b> · Date range <b>All time</b> · Format <b>JSON</b> · then <b>Create files</b>.",
-     "form"),
-    ("In a few minutes Instagram emails you. Open the email and press <b>Download</b>: you get a .zip.", "email"),
+    ("Open Instagram's <b>Export your information</b> page (the button below opens it). Sign in if asked: "
+     "it's Meta's own site. Press <b>Create export</b>, then pick your Instagram account.", "start"),
+    ("Choose <b>Export to device</b>.", "where"),
+    ("Open <b>Customize information</b> and keep only <b>Followers and following</b>. Not “All available "
+     "information”: that one is huge and slow.", "tick"),
+    ("Change <b>Date range</b> to <b>All time</b> and <b>Format</b> to <b>JSON</b>. Instagram picks “Last "
+     "year” and “HTML”: with those the zip doesn't work. Then <b>Start export</b>.", "form"),
+    ("In a few minutes it's ready: Instagram emails you, and the same page lists it under <b>Available "
+     "downloads</b>. Press <b>Download</b>: you get a .zip.", "ready"),
     ("That's it. SlowUnfollow finds the zip in your Downloads folder by itself.", "found"),
 ]
 
@@ -138,60 +139,101 @@ class Stage(QtWidgets.QWidget):
         p.setRenderHint(QtGui.QPainter.Antialiasing)
         getattr(self, "_draw_" + self.kind)(p)
 
-    def _draw_start(self, p):
-        c = self._window(p, "Download your information", "accountscenter.instagram.com/info_and_permissions/dyi")
-        self._text(p, QRectF(c.left(), c.top(), c.width(), 40),
-                   "Download a copy of the information you've shared with Instagram.", 13, False, "muted")
-        b = QRectF(c.left(), c.top() + 56, min(360, c.width()), 52)
-        self._row(p, b, "Download or transfer information", chosen=self.t > 0.55)
-        self._cursor(p, QPointF(b.left() + 220, b.center().y()))
+    def _chevron(self, p, r):
+        x, y = r.right() - 18, r.center().y()
+        p.setPen(QtGui.QPen(_c("muted"), 1.8, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+        p.drawPolyline([QPointF(x - 4, y - 6), QPointF(x + 2, y), QPointF(x - 4, y + 6)])
 
-    def _draw_some(self, p):
-        c = self._window(p, "How much information do you want?")
+    def _draw_start(self, p):
+        c = self._window(p, "Export your information", "accountscenter.instagram.com/info_and_permissions/dyi")
+        self._text(p, QRectF(c.left(), c.top(), c.width(), 40),
+                   "You can export a copy of your information to an external service, or to your device.", 13,
+                   False, "muted")
+        b = QRectF(c.left(), c.top() + 56, min(440, c.width()), 44)
+        self._button(p, b, "Create export")
+        tabs = QRectF(c.left(), c.top() + 124, min(440, c.width()), 30)
+        self._text(p, QRectF(tabs.left(), tabs.top(), tabs.width() / 2, 30), "Current activity", 12, True,
+                   "text", Qt.AlignCenter)
+        self._text(p, QRectF(tabs.center().x(), tabs.top(), tabs.width() / 2, 30), "Past activity", 12, False,
+                   "muted", Qt.AlignCenter)
+        self._cursor(p, b.center())
+
+    def _draw_where(self, p):
+        c = self._window(p, "Choose where to export")
         w = min(520, c.width())
-        a = QRectF(c.left(), c.top(), w, 52)
-        b = QRectF(c.left(), c.top() + 66, w, 52)
-        self._row(p, a, "All available information", tag="Not this one")
-        self._row(p, b, "Some of your information", chosen=self.t > 0.55)
-        self._cursor(p, QPointF(b.left() + 200, b.center().y()))
+        a = QRectF(c.left(), c.top(), w, 50)
+        b = QRectF(c.left(), c.top() + 62, w, 50)
+        self._row(p, a, "Export to device", chosen=self.t > 0.55)
+        self._row(p, b, "Export to external service")
+        self._chevron(p, a)
+        self._chevron(p, b)
+        self._cursor(p, QPointF(a.left() + 160, a.center().y()))
 
     def _draw_tick(self, p):
-        c = self._window(p, "Select information")
+        c = self._window(p, "Customize information")
         w = min(520, c.width())
-        rows = ["Messages", "Likes", "Comments", "Followers and following", "Posts", "Stories"]
+        rows = ["Your Instagram activity", "Personal information", "Followers and following",
+                "Ads information", "Logged information", "Security information"]
         target = None
+        pitch = min(46.0, c.height() / len(rows))     # fits the height it gets (small windows too)
         for i, name in enumerate(rows):
-            r = QRectF(c.left(), c.top() + i * 46, w, 38)
+            r = QRectF(c.left(), c.top() + i * pitch, w, pitch - 8)
             chosen = name == "Followers and following"
-            self._row(p, r, name, chosen=chosen, check=chosen and self.t > 0.55)
+            self._row(p, r, name, chosen=chosen, check=chosen and self.t > 0.55 if chosen else False)
             if chosen:
                 target = QPointF(r.left() + 23, r.center().y())
         self._cursor(p, target)
 
     def _draw_form(self, p):
-        c = self._window(p, "Choose file options")
-        w = min(520, c.width())
-        rows = [("Destination", "Download to device"), ("Date range", "All time"), ("Format", "JSON"),
-                ("Media quality", "Medium")]
-        for i, (k, v) in enumerate(rows):
-            r = QRectF(c.left(), c.top() + i * 48, w, 40)
-            chosen = k == "Format"
-            self._box(p, r, "field", "accent" if chosen else "line2", 10, 2 if chosen else 1)
+        """The options page: Instagram's defaults struck out, the right values beside them."""
+        c = self._window(p, "Export to device · Once")
+        w = min(540, c.width())
+        rows = [("Customize information", "Followers and following", None),
+                ("Date range", "All time", "Last year"),
+                ("Format", "JSON", "HTML"),
+                ("Media quality", "Medium quality", None)]
+        done = self.t > 0.3
+        pitch = min(50.0, c.height() / 5)               # 4 rows and the button fit the height it gets
+        for i, (k, v, default) in enumerate(rows):
+            r = QRectF(c.left(), c.top() + i * pitch, w, pitch - 8)
+            key = default is not None
+            self._box(p, r, "field", "accent" if key else "line2", 10, 2 if key else 1)
             self._text(p, r.adjusted(14, 0, 0, 0), k, 13, False, "muted")
-            self._text(p, r.adjusted(0, 0, -14, 0), v, 13, True, "text", Qt.AlignRight | Qt.AlignVCenter)
-        b = QRectF(c.left() + w - 150, c.top() + 4 * 48 + 10, 150, 40)
-        self._button(p, b, "Create files")
+            vr = r.adjusted(0, 0, -36, 0)
+            if key and not done:
+                self._text(p, vr, default, 13, True, TONES["red"], Qt.AlignRight | Qt.AlignVCenter)
+            else:
+                self._text(p, vr, v, 13, True, "text", Qt.AlignRight | Qt.AlignVCenter)
+            if key and done:                            # the default, struck out, left of the new value
+                self._font(p, 12)
+                fm = p.fontMetrics()
+                vw = fm.horizontalAdvance(v) + 14
+                dw = fm.horizontalAdvance(default)
+                dr = QRectF(vr.right() - vw - 10 - dw - 8, r.top(), dw + 8, r.height())
+                self._text(p, dr, default, 12, False, TONES["red"], Qt.AlignCenter)
+                p.setPen(QtGui.QPen(_c(TONES["red"]), 1.4))
+                p.drawLine(QPointF(dr.left() + 2, dr.center().y()), QPointF(dr.right() - 2, dr.center().y()))
+            self._chevron(p, r)
+        b = QRectF(c.left(), c.top() + 4 * pitch + 2, w, pitch - 8)
+        self._button(p, b, "Start export")
         self._cursor(p, b.center())
 
-    def _draw_email(self, p):
-        c = self._window(p, "Your Instagram information is ready")
-        self._text(p, QRectF(c.left(), c.top(), c.width(), 40),
-                   "The file you asked for is ready to download. It's available for a few days.", 13, False,
-                   "muted")
-        b = QRectF(c.left(), c.top() + 56, 150, 42)
+    def _draw_ready(self, p):
+        c = self._window(p, "Available downloads")
+        self._text(p, QRectF(c.left(), c.top(), c.width(), 30),
+                   "You'll have 4 days to download files to your device.", 13, False, "muted")
+        w = min(520, c.width())
+        card = QRectF(c.left(), c.top() + 40, w, 120)
+        self._box(p, card, "field", "line2", 12)
+        self._text(p, QRectF(card.left() + 18, card.top() + 12, w - 36, 22), "yourname (Instagram)", 14, True)
+        self._text(p, QRectF(card.left() + 18, card.top() + 36, w - 36, 20),
+                   "Export to Device · Once · JSON", 12, False, "muted")
+        bw = (w - 36 - 12) / 2
+        b = QRectF(card.left() + 18, card.bottom() - 52, bw, 38)
         self._button(p, b, "Download")
+        self._button(p, QRectF(b.right() + 12, b.top(), bw, 38), "Cancel", primary=False)
         if self.t > 0.7:                              # the zip appears
-            z = QRectF(c.left(), c.top() + 120, min(430, c.width()), 46)
+            z = QRectF(c.left(), card.bottom() + 16, w, 44)
             self._box(p, z, "field", "line2", 10)
             p.drawPixmap(int(z.left() + 12), int(z.center().y() - 10), theme.glyph_pixmap("download", P["accent"], 20))
             self._text(p, z.adjusted(44, 0, 0, 0), "instagram-yourname-2026-…-xxxx.zip", 13, True)

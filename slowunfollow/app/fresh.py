@@ -22,12 +22,12 @@ from .. import refresh, rules, store
 from .pages import DYI_URL, confirm_removals, open_url
 from .widgets import IconChip, ask, button, label
 
-STEPS = ("On the page that opens: <b>Download or transfer information</b> → your account → "
-         "<b>Some of your information</b>.<br>"
-         "Tick only <b>Followers and following</b>.<br>"
-         "<b>Download to device</b> · All time · <b>JSON</b> → Create files.<br>"
-         "In a few minutes Instagram emails you: download the zip. SlowUnfollow finds it in Downloads and "
-         "updates by itself.<br><br>"
+STEPS = ("On the page that opens: <b>Create export</b> → your account → <b>Export to device</b>.<br>"
+         "Customize information: only <b>Followers and following</b>.<br>"
+         "Date range <b>All time</b> · Format <b>JSON</b> (Instagram picks Last year and HTML: those don't "
+         "work) → <b>Start export</b>.<br>"
+         "In a few minutes it's under Available downloads (and Instagram emails you): download the zip. "
+         "SlowUnfollow finds it in Downloads and updates by itself.<br><br>"
          "Not <b>All available information</b>: that's gigabytes and takes days. Once a year is plenty for "
          "Year by year, Messages and Memories.")
 

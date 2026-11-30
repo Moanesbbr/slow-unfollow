@@ -8,19 +8,24 @@ you and who you follow, with dates. This page walks you through it.
 You only need the follower lists, which is small and usually ready within minutes (the full
 download is gigabytes and can take days).
 
-1. Open Instagram's **Download your information** page:
+1. Open Instagram's **Export your information** page:
    <https://accountscenter.instagram.com/info_and_permissions/dyi/> (or in the app: Settings →
-   Accounts Center → Your information and permissions → Download your information). Sign in if
-   asked: this is Instagram's own site.
-2. Choose **Download or transfer information** → your Instagram account → **Some of your information**.
-3. Tick only **Followers and following**.
-4. Choose **Download to device**, then:
-   - **Date range:** All time
-   - **Format:** JSON (not HTML)
+   Accounts Center → Your information and permissions → Export your information). Sign in if
+   asked: this is Meta's own site.
+2. Press **Create export** → your Instagram account → **Export to device**.
+3. **Customize information:** keep only **Followers and following**.
+4. Change the two settings Instagram gets wrong for this:
+   - **Date range:** All time (Instagram picks *Last year*: then everyone who followed you earlier is
+     missing, and would look like they don't follow you back)
+   - **Format:** JSON (Instagram picks *HTML*, which SlowUnfollow can't read)
    - **Media quality:** any (there's no media in this part)
-5. Press **Create files**. Instagram emails you when it's ready.
-6. Back on the same page, press **Download**. You get a file named like
-   `instagram-yourname-2026-11-17-AbCdEf.zip` in your Downloads folder.
+5. Press **Start export**. Instagram emails you when it's ready.
+6. Back on the same page, under **Available downloads**, press **Download**. You get a file named
+   like `instagram-yourname-2026-11-17-AbCdEf.zip` in your Downloads folder.
+
+> [!IMPORTANT]
+> SlowUnfollow refuses an HTML download, and a download that's clearly limited to a date range,
+> and says so. Nothing is changed when it does.
 
 > [!TIP]
 > Already downloaded everything? That works too. A full download can come in several parts

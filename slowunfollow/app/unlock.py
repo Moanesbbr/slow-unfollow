@@ -15,9 +15,11 @@ from ..words import plural
 from .pages import DYI_URL, open_url
 from .widgets import IconChip, ask, button, label
 
-HOW = ("In Instagram: Accounts Center → Your information and permissions → Download your information → "
-       "<b>All available information</b>, format <b>JSON</b>, date range <b>All time</b>. It can take a few days "
-       "and be several GB. When the zip parts are in your Downloads folder, come back here.")
+HOW = ("In Instagram: Accounts Center → Your information and permissions → Export your information → "
+       "<b>Create export</b> → your account → <b>Export to device</b>. Keep <b>All available information</b>, "
+       "change Date range to <b>All time</b> and Format to <b>JSON</b> (Instagram picks Last year and HTML), "
+       "then Start export. It can take a few days and be several GB. When the zip parts are in your Downloads "
+       "folder, come back here.")
 
 
 def read_download(parent, ctx, paths):

@@ -16,7 +16,7 @@ from .pages import DYI_URL, RISK, RISK_TITLE, confirm_removals, open_url
 from .people_data import days_left, goal_counts, people_rows
 from .people_list import PeopleList
 from .theme import TONES
-from .widgets import (ChoiceCard, IconChip, ToggleSwitch, button, card, hbox, label, rows_card,
+from .widgets import (ChoiceCard, IconChip, ToggleSwitch, ask, button, card, hbox, label, rows_card,
                       setting_row)
 
 STEPS = ["Your data", "Goal", "Who stays", "Sign in"]
@@ -202,11 +202,14 @@ class Setup(QtWidgets.QWidget):
         hl.addWidget(VideoCard(), 5)
         c, cl = card(spacing=14)
         for n, (head, text) in enumerate((
-                ("Open Instagram's download page", "Sign in if asked: it's Instagram's own site."),
-                ("Pick only “Followers and following”", "Some of your information → Followers and following → "
-                                                        "Download to device → <b>JSON</b> → Create files."),
-                ("Download the zip from Instagram's email", "Usually a few minutes. SlowUnfollow picks it up from "
-                                                            "your Downloads folder by itself.")), 1):
+                ("Open Instagram's download page", "Sign in if asked: it's Instagram's own site. Press "
+                                                   "<b>Create export</b>, pick your account, <b>Export to device</b>."),
+                ("Change three settings, then Start export", "Customize information: only “Followers and "
+                                                             "following” · Date range: <b>All time</b> · Format: "
+                                                             "<b>JSON</b>."),
+                ("Download the zip", "Usually a few minutes: Instagram emails you, and the same page lists it "
+                                     "under Available downloads. SlowUnfollow picks it up from your Downloads "
+                                     "folder by itself.")), 1):
             row = QtWidgets.QHBoxLayout()
             row.setSpacing(12)
             num = label(str(n), "stepNum")
@@ -223,6 +226,7 @@ class Setup(QtWidgets.QWidget):
         cl.addWidget(hbox(button("Open Instagram's download page", "primary", lambda: open_url(DYI_URL))))
         hl.addWidget(c, 6)
         lay.addWidget(self.how)
+        lay.addWidget(self._format_notice())
         self.waiting = label("Waiting for your zip in Downloads…", "small")
         lay.addWidget(hbox(self.waiting,
                            button("Step by step", "link", lambda: GuideDialog(self, lambda: open_url(DYI_URL)).exec()),
@@ -234,6 +238,23 @@ class Setup(QtWidgets.QWidget):
             lay.addWidget(hbox(button("Back", "link", lambda: self.show_page("welcome"))))
         else:
             lay.addWidget(hbox(button("Cancel", "link", self.finished.emit)))
+
+    @staticmethod
+    def _format_notice():
+        """Instagram's defaults (HTML, Last year) are the two ways to get an unusable zip: say so up front."""
+        c, cl = card(spacing=4)
+        row = QtWidgets.QHBoxLayout()
+        row.setSpacing(12)
+        row.addWidget(IconChip("warn", 2, 34), 0, Qt.AlignTop)
+        t = QtWidgets.QVBoxLayout()
+        t.setSpacing(2)
+        t.addWidget(label("Choose JSON and All time: Instagram picks HTML and Last year", "rowTitle", wrap=True))
+        t.addWidget(label("SlowUnfollow can't read the HTML version. And with “Last year”, everyone who followed "
+                          "you earlier is missing from the list, so they'd look like they don't follow you back.",
+                          "rowHint", wrap=True))
+        row.addLayout(t, 1)
+        cl.addLayout(row)
+        return c
 
     # a zip dropped anywhere on the data step
     def dragEnterEvent(self, e):
@@ -254,7 +275,8 @@ class Setup(QtWidgets.QWidget):
 
     def _rescan(self):
         """Every few seconds on the data step: show a zip that just arrived (only redraw on change)."""
-        found = tuple(p for p, _, _ in self.ctx.exports_in_downloads()[:3])
+        found = (tuple(p for p, _, _ in self.ctx.exports_in_downloads()[:3]),
+                 tuple(p for p, _, _ in self.ctx.html_downloads()[:1]))
         if found != self._seen_found:
             self.scan_downloads()
 
@@ -262,7 +284,21 @@ class Setup(QtWidgets.QWidget):
         while self.found_lay.count():
             self.found_lay.takeAt(0).widget().deleteLater()
         found = self.ctx.exports_in_downloads()[:3]
-        self._seen_found = tuple(p for p, _, _ in found)
+        html = self.ctx.html_downloads()[:1]
+        self._seen_found = (tuple(p for p, _, _ in found), tuple(p for p, _, _ in html))
+        if html and not found:                          # the default format: say why nothing happens
+            _, owner, date = html[0]
+            c, cl = card(spacing=4)
+            row = QtWidgets.QHBoxLayout()
+            row.addWidget(IconChip("warn", 2, 36))
+            t = QtWidgets.QVBoxLayout()
+            t.addWidget(label(f"Found in Downloads: @{owner}, {date}, but in HTML format", "rowTitle"))
+            t.addWidget(label("SlowUnfollow needs the JSON version. Request it again with Format <b>JSON</b> "
+                              "and Date range <b>All time</b>.", "rowHint", wrap=True))
+            row.addLayout(t, 1)
+            row.addWidget(button("Open Instagram's download page", "primary", lambda: open_url(DYI_URL)))
+            cl.addLayout(row)
+            self.found_lay.addWidget(c)
         for path, owner, date in found:
             c, cl = card(spacing=4)
             row = QtWidgets.QHBoxLayout()
@@ -284,6 +320,16 @@ class Setup(QtWidgets.QWidget):
                 snap = self.ctx.snap if rep is not None else None
             else:
                 snap, msg = self.ctx.import_paths(paths)
+                if snap is None and self.ctx.import_problem == "range_maybe":
+                    QtWidgets.QApplication.restoreOverrideCursor()
+                    k = ask(self, "Is this download for All time?", msg,
+                            [("again", "Request it again", "primary"), ("new", "My account is that new: use it", None)],
+                            icon="warn")
+                    QtWidgets.QApplication.setOverrideCursor(Qt.WaitCursor)
+                    if k == "new":
+                        snap, msg = self.ctx.import_paths(paths, allow_recent=True)
+                    elif k == "again":
+                        open_url(DYI_URL)
         except Exception as e:
             snap, msg = None, f"Couldn't read that file: {e}"
         finally:

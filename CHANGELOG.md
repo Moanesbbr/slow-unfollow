@@ -2,6 +2,21 @@
 
 All notable changes. Dates are YYYY-MM-DD.
 
+## [Unreleased]
+
+### Changed
+- **Setup follows Instagram's new export page** (Create export → Export to device → Customize
+  information, Date range, Format → Start export), in the steps and in the animated walkthrough, and
+  says up front: choose **JSON** and **All time**, not Instagram's defaults (HTML, Last year).
+
+### Fixed
+- **A download limited to a date range is no longer used.** With "Last year" (Instagram's default),
+  everyone who followed you earlier is missing from the list and would have looked like someone who
+  doesn't follow you back. A newer download that clearly lacks older followers is refused; a first
+  download whose lists only go back about a year asks first ("my account is that new" uses it).
+- An HTML download (Instagram's default format) gets a clear "SlowUnfollow needs the JSON one" instead
+  of "no followers/following lists", and setup says so when one is in Downloads instead of waiting.
+
 ## [0.1.2] - 2026-11-30
 
 ### Added

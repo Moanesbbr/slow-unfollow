@@ -138,10 +138,18 @@ def print_compare(c, show=15):
 # ---------------------------------------------------------------- commands
 
 def cmd_import(args):
+    from .snapshot import date_limited, is_html_export
     for p in args.export:
+        if is_html_export(p):
+            fail(f"{p} is Instagram's HTML download: request it again with Format JSON and Date range All time.")
         if not looks_like_export(p):
             print(f"note: {p} has no followers/following lists (media-only part?)", file=sys.stderr)
     snap = get_snapshot(args.export, args)
+    verdict, first = date_limited(snap)
+    if verdict:
+        print(f"WARNING: the lists only go back to {first}. If the download was for a date range (Instagram's "
+              "default is Last year), older followers are missing and would look like they don't follow "
+              "back: request it again with Date range All time.", file=sys.stderr)
     path = store.save_snapshot(snap)
     print(f"saved snapshot -> {path}\n")
     print_report(stats.report(snap))

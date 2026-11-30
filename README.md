@@ -300,7 +300,7 @@ by `@user`.
 <details>
 <summary><b>How do I keep my lists up to date? Is downloading every week OK with Instagram?</b></summary>
 
-Yes. "Download your information" is Instagram's own feature, and you request it yourself on
+Yes. "Export your information" is Instagram's own feature, and you request it yourself on
 Instagram's page, as often as you like (one request at a time). SlowUnfollow never requests it for
 you. Weekly is plenty: after 7 days (change it in Settings) Home shows **Get fresh lists**, which
 opens the page with four short steps. Ask only for **Followers and following**: it arrives in

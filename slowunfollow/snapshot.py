@@ -298,6 +298,56 @@ def load(paths) -> Snapshot:
     return snap
 
 
+def is_html_export(path):
+    """True for Instagram's HTML download (its default format): it has the lists, but as web pages,
+    which SlowUnfollow doesn't read. The user has to request the JSON one."""
+    try:
+        if os.path.isfile(path) and zipfile.is_zipfile(path):
+            with zipfile.ZipFile(path) as zf:
+                names = zf.namelist()
+        elif os.path.isdir(path):
+            names = [os.path.relpath(os.path.join(r, f), path).replace("\\", "/")
+                     for r, _, fs in os.walk(path) for f in fs]
+        else:
+            return False
+    except (OSError, zipfile.BadZipFile):
+        return False
+    low = [n.lower() for n in names]
+    return (any("followers_and_following/" in n and n.endswith(".html") for n in low)
+            and not any("followers_and_following/" in n and n.endswith(".json") for n in low))
+
+
+DAY_S = 86400
+
+
+def date_limited(snap, prev=None, removed=()):
+    """Was this download made for a date range ("Last year" is Instagram's default) instead of All
+    time? Then the lists only hold people who followed in that range: everyone older would look like
+    they don't follow back, and the cleanup would unfollow them. Returns (verdict, first_day):
+      "sure"   an earlier download of the same account has followers older than this one starts,
+               who aren't in it and weren't removed by SlowUnfollow (at least 10 of them);
+      "maybe"  no earlier download, and nothing in it is older than about 13 months (a new account
+               looks the same, so the user decides);
+      ""       it looks complete."""
+    ts = [e.timestamp for f in ("followers", "following") for e in getattr(snap, f).values() if e.timestamp]
+    if not ts:
+        return "", ""
+    oldest = min(ts)
+    first = day(oldest)
+    if prev is not None:
+        gone = [u for u, e in prev.followers.items()
+                if e.timestamp and e.timestamp < oldest - 30 * DAY_S and u not in removed and u not in snap.followers]
+        return ("sure", first) if len(gone) >= 10 else ("", "")
+    if snap.taken_at:
+        try:
+            taken = datetime.strptime(snap.taken_at, "%Y-%m-%d").replace(tzinfo=timezone.utc).timestamp()
+        except ValueError:
+            return "", ""
+        if oldest > taken - 400 * DAY_S:
+            return "maybe", first
+    return "", ""
+
+
 def looks_like_export(path):
     """True if a .zip or folder contains the followers/following lists."""
     try:

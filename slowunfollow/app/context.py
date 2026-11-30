@@ -7,7 +7,16 @@ import time
 
 from .. import activity, config, engine, store
 from ..safelist import SafeList
-from ..snapshot import FILE_DATE_RE, load, looks_like_export, norm
+from ..snapshot import FILE_DATE_RE, date_limited, is_html_export, load, looks_like_export, norm
+
+HTML_MSG = ("This is the <b>HTML</b> version of your Instagram download (Instagram's default). SlowUnfollow "
+            "needs the <b>JSON</b> one. Request it again: Create export → your account → Export to device → "
+            "Customize information: only “Followers and following” · Date range: <b>All time</b> · Format: "
+            "<b>JSON</b> → Start export.")
+RANGE_MAYBE_MSG = ("Your lists only go back to {first}. If the download was requested for a date range "
+                   "(Instagram picks “Last year” by default), older followers are missing and SlowUnfollow "
+                   "would take them for people who don't follow you back. Request it again with Date range "
+                   "<b>All time</b>, unless your account really is that new.")
 
 
 class Context:
@@ -19,6 +28,7 @@ class Context:
         self.safe = None
         self.activity = None
         self.skipped_downloads = set()     # dates of newer downloads the user said "Later" to (this session)
+        self.import_problem = ""           # why the last import_paths refused ("html", "range_sure", ...)
         self._done_log = (None, [])        # (done.txt path and mtime, its entries)
         accs = store.accounts()
         last = (store.read_json(os.path.join(store.home(), "app.json"), {}) or {}).get("account")
@@ -83,14 +93,20 @@ class Context:
         return engine.read_queue(self.account) if self.account else []
 
     # ---- exports
-    def import_paths(self, paths):
+    def import_paths(self, paths, allow_recent=False):
         """Read an export (zip parts or a folder), save its snapshot, switch to its account.
-        Returns (snapshot, message)."""
+        Returns (snapshot, message). On refusal `self.import_problem` says why ("html", "range_sure",
+        "range_maybe": the last one the user may override with allow_recent=True)."""
+        self.import_problem = ""
         useful = [p for p in paths if looks_like_export(p)]
         if not useful:
-            return None, ("These files have no followers/following lists. Request the download again "
-                          "in JSON format with 'Followers and following' selected, for All time. "
-                          "(Big exports come in several parts: add the part that has the lists.)")
+            if any(is_html_export(p) for p in paths):
+                self.import_problem = "html"
+                return None, HTML_MSG
+            return None, ("These files have no followers/following lists. Request the download again: "
+                          "Customize information → only “Followers and following”, Date range "
+                          "<b>All time</b>, Format <b>JSON</b>. (Big exports come in several parts: add the "
+                          "part that has the lists.)")
         snap = load(paths)
         if not snap.owner:
             return None, "Couldn't tell which account this export belongs to."
@@ -99,6 +115,17 @@ class Context:
             return None, (f"This export is from @{snap.owner}, but SlowUnfollow is set up for @{other} on this PC. "
                           f"SlowUnfollow handles one Instagram account per install: to switch, first use Settings → "
                           f"“Delete everything for this account” for @{other}.")
+        prev = self.snap if self.snap is not None and self.account == snap.owner else None
+        verdict, first = date_limited(snap, prev, self.done() if prev is not None else ())
+        if verdict == "sure":
+            self.import_problem = "range_sure"
+            return None, (f"This download only goes back to {first}: it was requested for a date range, not "
+                          "All time (Instagram picks “Last year” by default). Older followers aren't in it, so "
+                          "SlowUnfollow would take them for people who don't follow you back. Nothing was "
+                          "changed. Request it again with Date range <b>All time</b>.")
+        if verdict == "maybe" and not allow_recent:
+            self.import_problem = "range_maybe"
+            return None, RANGE_MAYBE_MSG.format(first=first)
         store.save_snapshot(snap)
         self.set_account(snap.owner)
         msg = f"Imported @{snap.owner}, export of {snap.taken_at or 'unknown date'}."
@@ -138,6 +165,20 @@ class Context:
             if looks_like_export(p):
                 out.append((p, owner, date))
         return out
+
+    def html_downloads(self):
+        """Instagram downloads in ~/Downloads in HTML format (unreadable here), newest first:
+        [(path, owner, date)]. Shown so the user isn't left waiting for a zip that never works."""
+        d = os.path.expanduser("~/Downloads")
+        if not os.path.isdir(d):
+            return []
+        out = []
+        for f in os.listdir(d):
+            m = FILE_DATE_RE.search(f)
+            p = os.path.join(d, f)
+            if f.lower().endswith(".zip") and m and time.time() - os.path.getmtime(p) >= 120 and is_html_export(p):
+                out.append((p, norm(m.group(1)), m.group(2)))
+        return sorted(out, key=lambda x: x[2], reverse=True)
 
     def days_since_export(self):
         if not self.snap or not self.snap.taken_at:
