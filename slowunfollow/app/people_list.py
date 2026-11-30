@@ -53,10 +53,6 @@ class PeopleModel(RowsModel):
                 self.dataChanged.emit(ix, ix)
 
 
-# chips that cover several categories: "go" is everyone the cleanup acts on
-GROUPS = {"go": ("unfollow", "remove")}
-
-
 class PeopleFilter(QtCore.QSortFilterProxyModel):
     def __init__(self):
         super().__init__()
@@ -77,7 +73,7 @@ class PeopleFilter(QtCore.QSortFilterProxyModel):
 
     def filterAcceptsRow(self, row, parent):
         r = self.sourceModel().rows[row]
-        if self.cat != "all" and r.get("cat") not in GROUPS.get(self.cat, (self.cat,)):
+        if self.cat != "all" and r.get("cat") != self.cat:
             return False
         return not self.text or self.text in r["u"] or self.text in (r.get("sub") or "").lower()
 
@@ -89,6 +85,19 @@ class PeopleDelegate(QtWidgets.QStyledItemDelegate):
     @staticmethod
     def star_rect(rect):
         return QtCore.QRect(rect.right() - 40, rect.top() + (ROW_H - 28) // 2, 28, 28)
+
+    @staticmethod
+    def name_font(base):
+        f = QtGui.QFont(base)
+        f.setPixelSize(13)
+        f.setWeight(QtGui.QFont.DemiBold)
+        return f
+
+    @staticmethod
+    def name_rect(rect, u, base_font):
+        """The @name and the "open" icon after it: one click there opens the profile."""
+        w = QtGui.QFontMetrics(PeopleDelegate.name_font(base_font)).horizontalAdvance(f"@{u}")
+        return QtCore.QRect(rect.left() + 58, rect.top() + 8, min(w, rect.width() - 260) + 6 + 14 + 4, 22)
 
     def paint(self, p, option, index):
         r = index.data(ROLE)
@@ -140,19 +149,22 @@ class PeopleDelegate(QtWidgets.QStyledItemDelegate):
             p.setPen(tc)
             p.drawText(pr, Qt.AlignCenter, pill)
             right = pr.left() - 10
-        # name and detail
+        # name (a link to the profile: accent and underlined on hover, with an "open" icon) and detail
         x = rect.left() + 58
         w = max(40, right - x)
-        f = QtGui.QFont(option.font)
-        f.setPixelSize(13)
-        f.setWeight(QtGui.QFont.DemiBold)
+        on_link = getattr(self.parent(), "hover_link", None) == index.row()
+        f = self.name_font(option.font)
+        f.setUnderline(on_link)
         p.setFont(f)
-        p.setPen(QtGui.QColor(P["text"]))
+        p.setPen(QtGui.QColor(P["accent"] if on_link else P["text"]))
         fm = QtGui.QFontMetrics(f)
-        p.drawText(QtCore.QRectF(x, rect.top() + 10, w, 18), Qt.AlignLeft | Qt.AlignVCenter,
-                   fm.elidedText(f"@{r['u']}", Qt.ElideRight, int(w)))
+        name = fm.elidedText(f"@{r['u']}", Qt.ElideRight, int(w - 24))
+        p.drawText(QtCore.QRectF(x, rect.top() + 10, w, 18), Qt.AlignLeft | Qt.AlignVCenter, name)
+        ix_ = x + fm.horizontalAdvance(name) + 6
+        p.drawPixmap(int(ix_), rect.top() + 12, theme.glyph_cached("open", P["accent"] if on_link else P["faint"], 14))
         f.setPixelSize(12)
         f.setWeight(QtGui.QFont.Normal)
+        f.setUnderline(False)                         # only the @name is the link
         p.setFont(f)
         p.setPen(QtGui.QColor(P["muted"]))
         fm = QtGui.QFontMetrics(f)
@@ -165,13 +177,15 @@ class PeopleDelegate(QtWidgets.QStyledItemDelegate):
 
 
 class PeopleView(QtWidgets.QListView):
-    """The list itself. Click the star to keep or un-keep; double-click opens the profile."""
+    """The list itself. Click the star to keep or un-keep; click the @name (or its "open" icon), or
+    double-click the row, to open the profile on Instagram."""
     starToggled = QtCore.Signal(str, bool)
 
     def __init__(self, empty="Nobody here"):
         super().__init__()
         self.setObjectName("people")
         self.empty = empty
+        self.hover_link = None                       # proxy row whose @name is under the mouse
         self.model_ = PeopleModel()
         self.proxy = PeopleFilter()
         self.proxy.setSourceModel(self.model_)
@@ -194,22 +208,58 @@ class PeopleView(QtWidgets.QListView):
         if r:
             QtGui.QDesktopServices.openUrl(QtCore.QUrl(f"https://www.instagram.com/{r['u']}/"))
 
+    def _hit(self, pos):
+        """(row dict, "star" | "link" | None) under `pos`."""
+        ix = self.indexAt(pos)
+        if not ix.isValid():
+            return None, None, ix
+        r = ix.data(ROLE) or {}
+        rect = self.visualRect(ix)
+        if r.get("can_star", True) and PeopleDelegate.star_rect(rect).contains(pos):
+            return r, "star", ix
+        if r.get("u") and PeopleDelegate.name_rect(rect, r["u"], self.font()).contains(pos):
+            return r, "link", ix
+        return r, None, ix
+
     def mouseReleaseEvent(self, e):
-        ix = self.indexAt(e.position().toPoint())
-        if ix.isValid() and e.button() == Qt.LeftButton:
-            r = ix.data(ROLE)
-            if r and r.get("can_star", True) and \
-                    PeopleDelegate.star_rect(self.visualRect(ix)).contains(e.position().toPoint()):
+        if e.button() == Qt.LeftButton:
+            r, part, ix = self._hit(e.position().toPoint())
+            if part == "star":
                 self.starToggled.emit(r["u"], not r.get("star"))
+                return
+            if part == "link":
+                self._open(ix)
                 return
         super().mouseReleaseEvent(e)
 
     def mouseMoveEvent(self, e):
-        ix = self.indexAt(e.position().toPoint())
-        on_star = ix.isValid() and (ix.data(ROLE) or {}).get("can_star", True) and \
-            PeopleDelegate.star_rect(self.visualRect(ix)).contains(e.position().toPoint())
-        self.viewport().setCursor(Qt.PointingHandCursor if on_star else Qt.ArrowCursor)
+        r, part, ix = self._hit(e.position().toPoint())
+        self.viewport().setCursor(Qt.PointingHandCursor if part else Qt.ArrowCursor)
+        link = ix.row() if part == "link" else None
+        if link != self.hover_link:
+            self.hover_link = link
+            self.viewport().update()
         super().mouseMoveEvent(e)
+
+    def leaveEvent(self, e):
+        if self.hover_link is not None:
+            self.hover_link = None
+            self.viewport().update()
+        super().leaveEvent(e)
+
+    def viewportEvent(self, e):
+        if e.type() == QtCore.QEvent.ToolTip:          # say what the star and the name do
+            r, part, _ = self._hit(e.pos())
+            if part == "star":
+                QtWidgets.QToolTip.showText(e.globalPos(), "Starred: kept for good. Click to un-star." if r.get("star")
+                                            else f"Star @{r['u']} to keep them: never unfollowed, removed or "
+                                                 "cancelled, even mid-cleanup.", self)
+            elif part == "link":
+                QtWidgets.QToolTip.showText(e.globalPos(), f"Open @{r['u']}'s profile on Instagram", self)
+            else:
+                QtWidgets.QToolTip.hideText()
+            return True
+        return super().viewportEvent(e)
 
     def paintEvent(self, e):
         super().paintEvent(e)
@@ -256,8 +306,19 @@ class PeopleList(QtWidgets.QWidget):
             row.addStretch(1)
             lay.addLayout(row)
             next(iter(self.chips.values())).setChecked(True)
+        # after a star: what it means and where the person went (they leave "Goes" for "Stays")
+        self.notice = QtWidgets.QLabel()
+        self.notice.setObjectName("starNotice")
+        self.notice.setWordWrap(True)
+        self.notice.setTextFormat(Qt.RichText)
+        self.notice.linkActivated.connect(self.select)
+        self.notice.hide()
+        lay.addWidget(self.notice)
+        self.notice_timer = QtCore.QTimer(self, singleShot=True, interval=10000)
+        self.notice_timer.timeout.connect(self.notice.hide)
         self.view = PeopleView(empty)
         self.view.starToggled.connect(self.starToggled)
+        self.view.starToggled.connect(self._star_notice)
         lay.addWidget(self.view, 1)
         if self.chips:                                  # the list opens on the first chip, whatever it is
             self.view.proxy.set(cat=next(iter(self.chips)))
@@ -267,10 +328,29 @@ class PeopleList(QtWidgets.QWidget):
         counts = {}
         for r in rows:
             counts[r.get("cat")] = counts.get(r.get("cat"), 0) + 1
+        sizes = {key: len(rows) if key == "all" else counts.get(key, 0) for key in self.chips}
+        cur = next((k for k, b in self.chips.items() if b.isChecked()), None)
+        if cur is not None and not sizes[cur] and "all" not in self.chips:
+            first = next((k for k in self.chips if sizes[k]), None)   # never open on an empty chip
+            if first:
+                self.select(first)
         for key, b in self.chips.items():
-            n = len(rows) if key == "all" else sum(counts.get(k, 0) for k in GROUPS.get(key, (key,)))
+            n = sizes[key]
             b.setText(f"{self.chip_names[key]}  {n:,}")
             b.setVisible(key == "all" or n > 0 or b.isChecked())
+
+    def _star_notice(self, u, on):
+        amber = P["tones"]["amber"]
+        if on:
+            where = (f" They're under <a href='kept' style='color:{P['accent']}'>Stays</a> now."
+                     if "kept" in self.chips else "")
+            text = (f"<span style='color:{amber}'>★</span> <b>@{u} is starred:</b> SlowUnfollow will never "
+                    f"unfollow, remove or cancel them, even mid-cleanup.{where}")
+        else:
+            text = f"<b>@{u} is no longer starred:</b> your other choices decide about them again."
+        self.notice.setText(text)
+        self.notice.show()
+        self.notice_timer.start()
 
     def select(self, key):
         if key in self.chips:

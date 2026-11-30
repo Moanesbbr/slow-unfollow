@@ -17,7 +17,7 @@ VERBS = [("removed", "Removed", 1), ("unfollowed", "Unfollowed", 5), ("cancelled
          ("nothing to do", "Skipped", "muted")]
 KEEP_WORDS = {
     "mutual": "You follow each other", "close friend": "Close friend", "favorite": "Favorite",
-    "safe list": "In your keep list", "keyword": "Name matches a keep word",
+    "safe list": "Starred: never unfollowed or removed", "keyword": "Name matches a keep word",
     "you sent them a follow request": "You sent them a follow request",
     "outside date range": "Outside the date range you chose", "doesn't look like a bot": "Doesn't look like a bot",
     "over the limit for this run": "Later: over this run's limit",
@@ -176,7 +176,7 @@ def people_rows(snap, plan, done, safe, prev=None, cancel_requests=False, activi
         for u in cmp.compare(prev, snap)["lost_followers"]:
             if u not in seen:
                 rows.append({"u": u, "sub": f"Followed you on {prev.taken_at}, not on {snap.taken_at}",
-                             "pill": "Left you", "tone": "red", "cat": "left", "star": False, "can_star": False})
+                             "pill": "Unfollowed you", "tone": "red", "cat": "left", "star": False, "can_star": False})
     return rows
 
 

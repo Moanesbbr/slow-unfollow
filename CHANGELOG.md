@@ -9,10 +9,17 @@ All notable changes. Dates are YYYY-MM-DD.
   "All" and thought they would go too. Now:
   - a summary above the list: "314 stay" (mutuals, and who your choices and stars keep) and "1,306 go"
     (how many you unfollow, how many followers are removed), with a bar; a click shows those people;
-  - no "All" tab: the list opens on **Goes**; mutuals are only under **Stays**;
+  - no "All" tab mixing everyone: each chip is one kind of person (*Will unfollow*, *Will remove*,
+    *Stays*, *Done*, *Unfollowed you*); mutuals are only under **Stays**, and the list opens on the
+    first chip that has anyone;
   - the goal cards say "1,306 go", not a bare number that read as "1,306 kept";
   - badges say *Will unfollow* / *Will remove* / *Stays*, so a badge no longer looks like a button that
-    acts at once.
+    acts at once; "Left you" is now "Unfollowed you".
+- **A star says what it did:** "@name is starred: SlowUnfollow will never unfollow, remove or cancel
+  them. They're under Stays now." (with a link there); their row says "Starred: never unfollowed or
+  removed", and the star explains itself on hover.
+- **Every list shows that a name opens the profile:** an "open" icon after each @name, which turns into
+  a link on hover; one click opens it on Instagram (double-click still works).
 
 ## [0.1.3] - 2026-11-30
 

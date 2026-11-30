@@ -132,21 +132,64 @@ class UiTests(unittest.TestCase):
         self.assertIn(" stay", page.stay_go.stay.head.text())
         self.assertIn("mutual", page.stay_go.stay.text.text())
         self.assertTrue(page.goal.cards["keep-mutuals"].count.text().endswith(" go"))
-        # no "All" tab: it opens on who goes, and no one who stays (mutuals) is in that view
-        self.assertNotIn("all", page.list.chips)
-        self.assertTrue(page.list.chips["go"].isChecked())
-        self.assertEqual(page.list.chips["go"].text(), f"Goes  {goes:,}")
+        # no "All" / "Goes" tab mixing kinds: each chip is one kind, and it opens on one that has people
+        self.assertEqual(list(page.list.chips), ["unfollow", "remove", "kept", "done", "left"])
+        self.assertEqual(page.list.chips["left"].text().split("  ")[0], "Unfollowed you")
+        first = next(k for k, b in page.list.chips.items() if b.isChecked())
         proxy = page.list.view.proxy
-        shown = [proxy.sourceModel().rows[proxy.mapToSource(proxy.index(i, 0)).row()] for i in range(proxy.rowCount())]
-        self.assertEqual(len(shown), goes)
-        self.assertEqual({r["cat"] for r in shown}, {"unfollow", "remove"} & {r["cat"] for r in shown})
-        self.assertFalse(any(r["cat"] == "kept" for r in shown))
+
+        def shown():
+            return [proxy.sourceModel().rows[proxy.mapToSource(proxy.index(i, 0)).row()]
+                    for i in range(proxy.rowCount())]
+        self.assertTrue(shown())
+        self.assertEqual({r["cat"] for r in shown()}, {first})
+        self.assertFalse(any(r["cat"] == "kept" for r in shown()))
         page.stay_go.picked.emit("kept")
         self.assertTrue(page.list.chips["kept"].isChecked())
-        self.assertTrue(page.list.chips["kept"].text().startswith("Stays"))
+        self.assertEqual({r["pill"] for r in shown()}, {"Stays"})
         page.stay_go.picked.emit("go")
-        self.assertTrue(page.list.chips["go"].isChecked())
+        self.assertTrue(page.list.chips["unfollow"].isChecked() or page.list.chips["remove"].isChecked())
+        # a goal with only removals doesn't open on an empty "Will unfollow"
+        page.goal._pick("remove-fans")
+        page.rebuild()
+        self.assertTrue(page.list.chips["remove"].isChecked() or page.list.chips["kept"].isChecked())
+        self.assertTrue(shown())
+        # starring: the list says what it means and where the person went
+        u = shown()[0]["u"]
+        page.list.view.starToggled.emit(u, True)
+        self.assertFalse(page.list.notice.isHidden())
+        self.assertIn(f"@{u} is starred", page.list.notice.text())
+        self.assertIn("never", page.list.notice.text())
+        self.assertIn("href='kept'", page.list.notice.text())
+        self.assertIn("Starred: never unfollowed or removed",
+                      next(r["sub"] for r in page.list.view.model_.rows if r["u"] == u))
+        page.list.view.starToggled.emit(u, False)
+        self.assertIn("no longer starred", page.list.notice.text())
         page.deleteLater()
+
+    def test_names_open_the_profile(self):
+        """Every list: the @name (and the icon after it) is a link; one click opens the profile."""
+        from PySide6 import QtCore, QtGui, QtWidgets
+        from slowunfollow.app.people_list import PeopleDelegate, PeopleList
+        from unittest import mock
+        QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+        lst = PeopleList((("all", "All"),))
+        lst.resize(800, 400)
+        lst.set_rows([{"u": "someone", "sub": "x", "pill": "Stays", "tone": 4, "cat": "kept", "star": False}])
+        lst.show()
+        QtWidgets.QApplication.processEvents()
+        view = lst.view
+        ix = view.model().index(0, 0)
+        rect = view.visualRect(ix)
+        name = PeopleDelegate.name_rect(rect, "someone", view.font())
+        self.assertEqual(view._hit(name.center())[1], "link")
+        self.assertEqual(view._hit(PeopleDelegate.star_rect(rect).center())[1], "star")
+        self.assertIsNone(view._hit(QtCore.QPoint(rect.center().x(), rect.bottom() - 4))[1])
+        with mock.patch.object(QtGui.QDesktopServices, "openUrl") as open_url:
+            view._open(ix)
+            open_url.assert_called_once()
+            self.assertEqual(open_url.call_args[0][0].toString(), "https://www.instagram.com/someone/")
+        lst.deleteLater()
 
     def test_one_top_bar(self):
         """Menus live in the window's own title bar; its empty parts drag the window, the menus don't."""

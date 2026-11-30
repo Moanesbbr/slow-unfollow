@@ -42,10 +42,11 @@ START_OVER = [
 ]
 GOAL_KEYS = {k for k, _, _ in GOALS}
 START_OVER_KEYS = {k for k, _, _ in START_OVER}
-# No "All": it mixed who goes with the mutuals who stay, and a mutual seen there read as "mutuals go
-# too". The list opens on who goes; who stays has its own chip.
-CHIPS = [("go", "Goes"), ("unfollow", "Will unfollow"), ("remove", "Will remove"), ("kept", "Stays"),
-         ("done", "Done"), ("left", "Left you")]
+# No "All" (or "Goes"): mixing who goes with the mutuals who stay read as "mutuals go too". Each chip
+# is one kind of person; the summary above the list gives the totals. The list opens on the first chip
+# that has anyone in it.
+CHIPS = [("unfollow", "Will unfollow"), ("remove", "Will remove"), ("kept", "Stays"), ("done", "Done"),
+         ("left", "Unfollowed you")]
 
 
 class _Half(QtWidgets.QFrame):
@@ -396,7 +397,10 @@ class PeoplePage(QtWidgets.QWidget):
         self.waiting_on_requests = waiting_on_requests
 
     def show_part(self, part):
-        """From the summary: "kept" shows who stays, "go" who goes."""
+        """From the summary: "kept" shows who stays; "go" shows who goes (the bigger kind first)."""
+        if part == "go":
+            c = self.plan.counts()
+            part = "unfollow" if c.get("unfollow", 0) >= c.get("remove", 0) else "remove"
         self.list.select(part)
 
     def unlock_engagement(self):

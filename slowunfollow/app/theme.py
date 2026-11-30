@@ -52,7 +52,8 @@ ICONS = {
 
 
 # the window's own minimise / maximise / restore / close buttons (Windows' "Chrome" glyphs)
-ICONS.update({"win_min": "", "win_max": "", "win_restore": "", "win_close": ""})
+ICONS.update({"win_min": "", "win_max": "", "win_restore": "", "win_close": "",
+              "open": ""})                   # "open in new window": a profile link in the lists
 
 
 def set_mode(mode):
@@ -251,6 +252,7 @@ QPushButton#lbRound {{ background: rgba(255,255,255,0.10); color: #ffffff; borde
 QPushButton#lbRound:hover {{ background: rgba(255,255,255,0.24); }}
 QPushButton#lbRound:disabled {{ background: transparent; color: rgba(255,255,255,0.15); }}
 QLabel#bannerTitle {{ font-size: 15px; font-weight: 600; }}
+QLabel#starNotice {{ background: {p['accent_soft']}; color: {p['text']}; border-radius: 10px; padding: 8px 12px; }}
 QLabel#stepNum {{ background: {p['accent_soft']}; color: {p['accent']}; border-radius: 14px; font-weight: 700; }}
 QListView#grid {{ background: transparent; border: none; outline: 0; }}
 QListView#chat {{ background: {p['bg']}; border: none; outline: 0; }}
