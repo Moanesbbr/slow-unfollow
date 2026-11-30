@@ -74,6 +74,10 @@ def explain_error(e):
                 "Update it (Help > Check for updates) or reinstall it from slowunfollow.vercel.app")
     if name in ("SessionNotCreatedException", "NoSuchDriverException") or "chrome binary" in text \
             or "chrome not reachable" in text or "chrome failed to start" in text:
+        from .browser import chrome_path
+        if not chrome_path():
+            return ("Google Chrome isn't installed on this PC, and SlowUnfollow works in its own Chrome window. "
+                    "Install it from google.com/chrome: the cleanup carries on by itself once it's there")
         return ("Google Chrome did not start. Check that Chrome is installed and opens normally; "
                 "closing every Chrome window can help")
     if name in ("TimeoutException", "ConnectionError", "ConnectionRefusedError", "URLError") \
@@ -378,6 +382,8 @@ class Engine:
                 self.log(f"session check: {r}; nothing clicked")
                 return self.handle_trouble(r, item)
             self.log(f"session check ok: signed in as @{self.account}, Instagram in English")
+            from .session import confirm
+            confirm(self.account)               # the app's "Sign in" button goes away if it showed
         if item["kind"] in LIST_KINDS and self.run_sanity(item) == "stop":
             return
         u, kind = item["u"], item["kind"]
@@ -505,6 +511,8 @@ class Engine:
             self.warn(f"check failed: {e}")
             return
         if t is None:
+            from .session import confirm
+            confirm(self.account)
             self.log(f"issue '{self.st['needs_human']}' resolved")
             self.st["needs_human"] = None
             self.save()

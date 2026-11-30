@@ -286,7 +286,7 @@ Everything stays in `%APPDATA%\SlowUnfollow\` on your PC:
 | `<account>\browser\` | The app's own Chrome profile: your Instagram sign-in lives here |
 | `logs\` | Errors of the app, the cleanup and the sign-in window |
 
-Settings → **Delete everything for this account** removes all of it, including the sign-in.
+Settings → **Start over** removes all of it, including the sign-in, and the app opens as if just installed.
 Uninstalling asks whether to delete it too.
 
 **What goes online:** the cleanup's own Chrome talks to Instagram, and once a day the app asks

@@ -33,7 +33,7 @@ from .security import SecurityPage
 from .setup import Setup
 from . import theme, winframe
 from .theme import TONES
-from .widgets import button, label
+from .widgets import ask, button, label
 from .years import YearsPage
 
 # one app window per PC; a second start just shows the first. SLOWUNFOLLOW_GUI_PORT: a test copy next
@@ -202,7 +202,8 @@ class Window(QtWidgets.QWidget):
         """The page widget, built now if it isn't yet."""
         p = self.pages.get(key)
         if p is None:
-            p = (SettingsPage(self.ctx, self.go, self.account_changed, on_theme=self.apply_theme)
+            p = (SettingsPage(self.ctx, self.go, self.account_changed, on_theme=self.apply_theme,
+                              on_start_over=self.start_over)
                  if key == "settings" else self.PAGE_CLASSES[key](self.ctx, self.go))
             self.pages[key] = p
             self.stack.addWidget(p)
@@ -325,6 +326,69 @@ class Window(QtWidgets.QWidget):
         else:
             self.ctx.reload()
         self.build_pages()
+
+    def start_over(self):
+        """Settings → Start over (confirmed there): stop the cleanup, delete the whole data folder
+        (reset.py), then show the first-run screens, as after a fresh install. The window waits
+        behind a blurred screen; the slow part (up to a minute for the engine) runs in a thread."""
+        import threading
+        from .. import reset
+        from .widgets import BusyOverlay
+        self.timer.stop()                           # nothing reads (and so recreates) the folder meanwhile
+        self.downloads_timer.stop()
+        self.ready = False
+        overlay = BusyOverlay(self)
+        overlay.start("Starting over…", "Stopping the cleanup and closing its Chrome window, then removing "
+                      "everything. This can take up to a minute.", can_hide=False)
+        self.release_pages()
+        if self.onboarding:
+            self.stack.removeWidget(self.onboarding)
+            self.onboarding.deleteLater()
+            self.onboarding = None
+        out = {}
+
+        def work():
+            try:
+                if not reset.stop_engine():
+                    out["error"] = "The cleanup didn't stop, so nothing was removed. Quit SlowUnfollow, open it again "                                    "and try once more."
+                    return
+                out["left"] = reset.wipe()
+            except Exception as e:                   # shown below; the app keeps going
+                out["error"] = f"Starting over failed: {e}"
+
+        worker = threading.Thread(target=work, name="start-over", daemon=True)
+        worker.start()
+        poll = QtCore.QTimer(self)
+
+        def finish():
+            if worker.is_alive():
+                return
+            poll.stop()
+            poll.deleteLater()
+            crashlog.install("app", on_error=_show_error)
+            try:
+                if not store.env("HOME"):           # a test copy of the data: the real shortcut isn't its own
+                    procs.uninstall_startup()
+            except OSError:
+                crashlog.log_handled("app", "removing the start-up shortcut failed")
+            overlay.stop()
+            overlay.deleteLater()
+            self.offered = set()
+            self.ctx = Context(None)
+            self.ctx.account = None
+            self.account.setText("")
+            self.build_pages()                      # no account: the first-run screens
+            self.timer.start(3000)
+            self.downloads_timer.start(2 * 60 * 1000)
+            if out.get("error"):
+                ask(self, "Couldn't start over", out["error"], [("ok", "OK", "primary")], icon="flag", color=4)
+            elif out.get("left"):
+                ask(self, "Almost everything is gone",
+                    f"{len(out['left'])} files were still in use and stay in {store.home()}. Quit SlowUnfollow "
+                    "and delete that folder to remove them too.", [("ok", "OK", "primary")], icon="flag", color=2)
+
+        poll.timeout.connect(finish)
+        poll.start(300)
 
     def go(self, key, focus=None):
         if key == "import":
@@ -464,6 +528,23 @@ class Window(QtWidgets.QWidget):
         self.activateWindow()
 
 
+def claim_window(port=None):
+    """Become THE app: bind the window port before anything else is built. Returns the listening
+    socket, or None when another copy has it. Checking first and listening only once the window was
+    built (a few seconds later) let a second click, or the start-with-Windows shortcut plus a click,
+    open two or three copies, each with its own tray icon."""
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    if os.name == "nt":                              # nobody else may bind it, not even with SO_REUSEADDR
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+    try:
+        s.bind(("127.0.0.1", GUI_PORT if port is None else port))
+        s.listen(8)
+        return s
+    except OSError:
+        s.close()
+        return None
+
+
 def _already_open():
     """If another app is running, ask it to show its window and return True."""
     s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -489,7 +570,9 @@ def _show_error(summary, path):
 
 def run(account=None, hidden=False):
     crashlog.install("app", on_error=_show_error)
-    if _already_open():
+    lock = claim_window()
+    if lock is None:                                  # already open (or opening): show that one
+        _already_open()
         return
     QtWidgets.QApplication.setHighDpiScaleFactorRoundingPolicy(Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)
     app = QtWidgets.QApplication(sys.argv)
@@ -500,9 +583,9 @@ def run(account=None, hidden=False):
     app.setQuitOnLastWindowClosed(False)
     ctx = Context(account)
     win = Window(ctx)
-    from PySide6.QtNetwork import QHostAddress, QTcpServer
+    from PySide6.QtNetwork import QTcpServer
     server = QTcpServer()                             # a second start sends "show"; `slowunfollow quit` sends "quit"
-    server.listen(QHostAddress(QHostAddress.LocalHost), GUI_PORT)
+    server.setSocketDescriptor(lock.detach())         # the port claimed above (its early callers waited in the queue)
     win._server = server
 
     def on_connection():

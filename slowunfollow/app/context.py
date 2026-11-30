@@ -7,7 +7,8 @@ import time
 
 from .. import activity, config, engine, store
 from ..safelist import SafeList
-from ..snapshot import FILE_DATE_RE, date_limited, is_html_export, load, looks_like_export, norm
+from ..snapshot import (date_limited, downloads_in, is_html_export, load, looks_like_export,
+                        mixed_downloads, norm, pretty_day, summary)
 
 HTML_MSG = ("This is the <b>HTML</b> version of your Instagram download (Instagram's default). SlowUnfollow "
             "needs the <b>JSON</b> one. Request it again: Create export → your account → Export to device → "
@@ -98,6 +99,13 @@ class Context:
         Returns (snapshot, message). On refusal `self.import_problem` says why ("html", "range_sure",
         "range_maybe": the last one the user may override with allow_recent=True)."""
         self.import_problem = ""
+        mixed = mixed_downloads(paths)
+        if mixed:
+            self.import_problem = "mixed"
+            days = " and ".join(pretty_day(d) for _, d in mixed)
+            return None, (f"These files come from {len(mixed)} different downloads ({days}). Choose one: read "
+                          "together, their lists would mix, and people who changed since the older one would "
+                          "be on the wrong list. Nothing was changed.")
         useful = [p for p in paths if looks_like_export(p)]
         if not useful:
             if any(is_html_export(p) for p in paths):
@@ -114,8 +122,13 @@ class Context:
         if other:
             return None, (f"This export is from @{snap.owner}, but SlowUnfollow is set up for @{other} on this PC. "
                           f"SlowUnfollow handles one Instagram account per install: to switch, first use Settings → "
-                          f"“Delete everything for this account” for @{other}.")
+                          f"“Start over”.")
         prev = self.snap if self.snap is not None and self.account == snap.owner else None
+        if prev is not None and snap.taken_at and prev.taken_at and snap.taken_at < prev.taken_at:
+            self.import_problem = "older"
+            return None, (f"This download is from {pretty_day(snap.taken_at)}, older than the lists you already "
+                          f"have ({pretty_day(prev.taken_at)}). SlowUnfollow keeps the newest one: nothing was "
+                          "changed.")
         verdict, first = date_limited(snap, prev, self.done() if prev is not None else ())
         if verdict == "sure":
             self.import_problem = "range_sure"
@@ -145,40 +158,20 @@ class Context:
         """All parts of a full download of this account waiting in Downloads, or []."""
         return activity.find_full_download(os.path.expanduser("~/Downloads"), self.account) if self.account else []
 
-    def exports_in_downloads(self):
-        """Export zips in ~/Downloads that aren't imported yet: [(path, owner, date)]."""
-        d = os.path.expanduser("~/Downloads")
-        if not os.path.isdir(d):
-            return []
-        have = {(a, os.path.basename(f)[:-5]) for a in store.accounts() for f in store.list_snapshots(a)}
-        out = []
-        for f in sorted(os.listdir(d)):
-            m = FILE_DATE_RE.search(f)
-            if not (f.lower().endswith(".zip") and m):
-                continue
-            owner, date = norm(m.group(1)), m.group(2)
-            if (owner, date) in have:
-                continue
-            p = os.path.join(d, f)
-            if time.time() - os.path.getmtime(p) < 120:     # still downloading
-                continue
-            if looks_like_export(p):
-                out.append((p, owner, date))
-        return out
+    def downloads(self):
+        """Every Instagram download in ~/Downloads (zip parts grouped), newest first."""
+        return downloads_in(os.path.expanduser("~/Downloads"))
 
-    def html_downloads(self):
-        """Instagram downloads in ~/Downloads in HTML format (unreadable here), newest first:
-        [(path, owner, date)]. Shown so the user isn't left waiting for a zip that never works."""
-        d = os.path.expanduser("~/Downloads")
-        if not os.path.isdir(d):
-            return []
-        out = []
-        for f in os.listdir(d):
-            m = FILE_DATE_RE.search(f)
-            p = os.path.join(d, f)
-            if f.lower().endswith(".zip") and m and time.time() - os.path.getmtime(p) >= 120 and is_html_export(p):
-                out.append((p, norm(m.group(1)), m.group(2)))
-        return sorted(out, key=lambda x: x[2], reverse=True)
+    @staticmethod
+    def download_summary(dl):
+        """What one download holds (counts, oldest follow, date range), for the import picker."""
+        return summary(dl.parts) if dl.kind == "json" else {}
+
+    def exports_in_downloads(self):
+        """Export zips in ~/Downloads that aren't imported yet: [(path, owner, date)], newest first."""
+        have = {(a, os.path.basename(f)[:-5]) for a in store.accounts() for f in store.list_snapshots(a)}
+        return [(p, dl.owner, dl.date) for dl in self.downloads()
+                if dl.kind == "json" and (dl.owner, dl.date) not in have for p in dl.parts]
 
     def days_since_export(self):
         if not self.snap or not self.snap.taken_at:

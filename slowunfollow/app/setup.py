@@ -95,7 +95,6 @@ class Setup(QtWidgets.QWidget):
         self.setAcceptDrops(True)
         self.data_timer = QtCore.QTimer(self)
         self.data_timer.timeout.connect(self._rescan)
-        self._seen_found = None
         self.show_page("data" if mode == "import" else "welcome")
 
     # ---- navigation
@@ -114,6 +113,15 @@ class Setup(QtWidgets.QWidget):
             self.fill_keep()
         elif name == "ready":
             self.fill_ready()
+        elif name == "signin":
+            self.signin_b.setEnabled(self.chrome.check() and not self.timer.isActive())
+            if not self.timer.isActive() and self.ctx.account:
+                from .pages import set_signin_button
+                done = session.signed_in(self.ctx.account)
+                set_signin_button(self.signin_b, done, "Open Instagram")
+                self.signin_msg.setText(f"<span style='color:{TONES['green']}'>You're already signed in as "
+                                        f"@{self.ctx.account}.</span>" if done else "")
+                self.signin_next.setText("Next" if done else "Later")
 
     def nav(self, back=None, next_text="Next", next_slot=None, extra=None, kind="primary"):
         btns = []
@@ -188,11 +196,13 @@ class Setup(QtWidgets.QWidget):
                             else "Get your follower list from Instagram", "h1"))
         lay.addWidget(label("Instagram sends it to you as a .zip file, usually within minutes.", "muted",
                             wrap=True))
-        self.found = QtWidgets.QWidget()
-        self.found_lay = QtWidgets.QVBoxLayout(self.found)
-        self.found_lay.setContentsMargins(0, 0, 0, 0)
-        self.found_lay.setSpacing(8)
-        lay.addWidget(self.found)
+        from .import_picker import DownloadPicker
+        self.picker = DownloadPicker(self.ctx, first_run=self.mode != "import")
+        self.picker.chosen.connect(self.do_import)
+        # hidden before the rows go in: a window holding all of it at once grows taller than the screen
+        # and doesn't shrink back
+        self.picker.filling.connect(lambda: (self.how.hide(), self.notice.hide()))
+        lay.addWidget(self.picker)
         # the easy way: a video on the left, three short steps on the right
         from .download_guide import GuideDialog, VideoCard
         self.how = QtWidgets.QWidget()
@@ -226,7 +236,8 @@ class Setup(QtWidgets.QWidget):
         cl.addWidget(hbox(button("Open Instagram's download page", "primary", lambda: open_url(DYI_URL))))
         hl.addWidget(c, 6)
         lay.addWidget(self.how)
-        lay.addWidget(self._format_notice())
+        self.notice = self._format_notice()
+        lay.addWidget(self.notice)
         self.waiting = label("Waiting for your zip in Downloads…", "small")
         lay.addWidget(hbox(self.waiting,
                            button("Step by step", "link", lambda: GuideDialog(self, lambda: open_url(DYI_URL)).exec()),
@@ -274,42 +285,16 @@ class Setup(QtWidgets.QWidget):
             self.do_import(paths)
 
     def _rescan(self):
-        """Every few seconds on the data step: show a zip that just arrived (only redraw on change)."""
-        found = (tuple(p for p, _, _ in self.ctx.exports_in_downloads()[:3]),
-                 tuple(p for p, _, _ in self.ctx.html_downloads()[:1]))
-        if found != self._seen_found:
-            self.scan_downloads()
+        """Every few seconds on the data step: show a zip that just arrived (only redraws on change)."""
+        self.scan_downloads(force=False)
 
-    def scan_downloads(self):
-        while self.found_lay.count():
-            self.found_lay.takeAt(0).widget().deleteLater()
-        found = self.ctx.exports_in_downloads()[:3]
-        html = self.ctx.html_downloads()[:1]
-        self._seen_found = (tuple(p for p, _, _ in found), tuple(p for p, _, _ in html))
-        if html and not found:                          # the default format: say why nothing happens
-            _, owner, date = html[0]
-            c, cl = card(spacing=4)
-            row = QtWidgets.QHBoxLayout()
-            row.addWidget(IconChip("warn", 2, 36))
-            t = QtWidgets.QVBoxLayout()
-            t.addWidget(label(f"Found in Downloads: @{owner}, {date}, but in HTML format", "rowTitle"))
-            t.addWidget(label("SlowUnfollow needs the JSON version. Request it again with Format <b>JSON</b> "
-                              "and Date range <b>All time</b>.", "rowHint", wrap=True))
-            row.addLayout(t, 1)
-            row.addWidget(button("Open Instagram's download page", "primary", lambda: open_url(DYI_URL)))
-            cl.addLayout(row)
-            self.found_lay.addWidget(c)
-        for path, owner, date in found:
-            c, cl = card(spacing=4)
-            row = QtWidgets.QHBoxLayout()
-            row.addWidget(IconChip("download", 3, 36))
-            t = QtWidgets.QVBoxLayout()
-            t.addWidget(label(f"Found in Downloads: @{owner}", "rowTitle"))
-            t.addWidget(label(f"Instagram download of {date}", "rowHint"))
-            row.addLayout(t, 1)
-            row.addWidget(button("Use this", "primary", lambda _=False, p=path: self.do_import([p])))
-            cl.addLayout(row)
-            self.found_lay.addWidget(c)
+    def scan_downloads(self, force=True):
+        """A usable download found: the picker is the page (the how-to steps are only for getting one)."""
+        shown = self.picker.refresh(force)
+        found = self.picker.selected() is not None
+        self.how.setVisible(not found)
+        self.notice.setVisible(not found)
+        self.waiting.setVisible(not shown)
 
     def do_import(self, paths):
         QtWidgets.QApplication.setOverrideCursor(Qt.WaitCursor)
@@ -442,20 +427,40 @@ class Setup(QtWidgets.QWidget):
             row.addWidget(label(text, "rowHint", wrap=True), 1)
             cl.addLayout(row)
         lay.addWidget(c)
+        from .chrome import ChromeCard
+        self.chrome = ChromeCard()
+        self.chrome.ready.connect(lambda: self.signin_b.setEnabled(not self.timer.isActive()))
+        lay.addWidget(self.chrome)
+        self.chrome.check()
         self.signin_msg = label("", wrap=True)
         lay.addWidget(self.signin_msg)
         lay.addStretch(1)
         self.signin_b = button("Open Instagram", "primary", self.start_sign_in)
-        row, _ = self.nav("keep", next_text="Later", next_slot=lambda: self.show_page("ready"),
+        row, self.signin_next = self.nav("keep", next_text="Later", next_slot=lambda: self.show_page("ready"),
                           extra=self.signin_b, kind=None)
         lay.addWidget(row)
 
     def start_sign_in(self):
+        if not self.chrome.check():
+            return
+        from .chrome import ChromeOpening
         procs.start_login(self.ctx.account)
         self.started = time.time()
         self.signin_b.setEnabled(False)
         self.signin_msg.setText("Opening Chrome… sign in there. This page updates when you're done.")
         self.timer.start(2500)
+        self.opening = ChromeOpening(self, self.ctx.account)
+        self.opening.finished.connect(self._chrome_opened)
+        self.opening.start()
+
+    def _chrome_opened(self, reason):
+        if reason == "open":
+            self.signin_msg.setText("Sign in in the Chrome window (it's in the middle of your screen). This page "
+                                    "updates when you're done.")
+        elif reason == "timeout":
+            self.signin_msg.setText("Chrome is taking long to open. If no window shows up, close every Chrome "
+                                    "window and press Open Instagram again.")
+            self.signin_b.setEnabled(True)
 
     def _poll(self):
         s = session.status(self.ctx.account)
@@ -464,17 +469,20 @@ class Setup(QtWidgets.QWidget):
         st = s.get("state")
         if st == "ok":
             self.timer.stop()
+            self.signin_next.setText("Next")
             self.signin_msg.setText(f"<span style='color:{TONES['green']}'>Signed in as @{s['user']}.</span>")
             QtCore.QTimer.singleShot(1000, lambda: self.show_page("ready"))
         elif st == "other_account":
             self.signin_msg.setText(f"<span style='color:{TONES['amber']}'>That window is signed in as @{s['user']}. "
                                     f"Log out there and sign in as @{self.ctx.account}.</span>")
-        elif st in ("closed", "timeout", "error"):
+        elif st in ("closed", "timeout", "error", "no_chrome"):
             self.timer.stop()
-            self.signin_b.setEnabled(True)
+            self.signin_b.setEnabled(self.chrome.check())
             self.signin_msg.setText({"closed": "The window was closed. Try again when you're ready.",
                                      "timeout": "That took too long. Try again.",
-                                     "error": "Chrome couldn't start. Is Google Chrome installed?"}[st])
+                                     "error": "Chrome couldn't start. Close every Chrome window and try again.",
+                                     "no_chrome": "Google Chrome isn't installed: install it, then press Open "
+                                                  "Instagram again."}[st])
 
     # ---- ready
     def p_ready(self, lay):

@@ -70,6 +70,22 @@ def install(name, on_error=None):
     return lg
 
 
+def release():
+    """Close this process's log files (Start over deletes the folder they're in). install() opens
+    them again."""
+    for name, lg in list(logging.Logger.manager.loggerDict.items()):
+        if name.startswith("slowunfollow.crash.") and isinstance(lg, logging.Logger):
+            for h in list(lg.handlers):
+                lg.removeHandler(h)
+                h.close()
+    try:
+        faulthandler.disable()
+    except (RuntimeError, ValueError):
+        pass
+    while _fatal_files:
+        _fatal_files.pop().close()
+
+
 def redact(text, names):
     """Replace every @mention and every word that is a known username with '@user'.
     Over-redacting a common word that happens to be someone's username is fine; leaking one isn't."""

@@ -23,7 +23,6 @@ from __future__ import annotations
 
 import json
 import os
-import shutil
 import time
 
 from .snapshot import LIST_FILES, Entry, Snapshot, norm
@@ -117,12 +116,10 @@ def browser_profile(account):
     return file_in(account, "browser")
 
 
-def delete_account(account):
-    """Remove everything saved for one account (snapshots, settings, browser session)."""
-    d = os.path.join(home(), norm(account) or "_unknown")
-    if os.path.isdir(d):
-        shutil.rmtree(d)
-    _made.discard(d)
+def forget():
+    """After the data folder was deleted: no cached files, no folders assumed to exist."""
+    _cache.clear()
+    _made.clear()
 
 
 def env(name):

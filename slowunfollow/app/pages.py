@@ -106,15 +106,26 @@ def status_of(ctx):
     return "blue", s.capitalize(), f"{left:,} left."
 
 
+def set_signin_button(b, signed_in, text):
+    """Signed in: a quiet "Sign in again" (to switch or refresh), not a call to action."""
+    b.setText("Sign in again" if signed_in else text)
+    name = "" if signed_in else "primary"
+    if b.objectName() != name:
+        b.setObjectName(name)
+        b.style().unpolish(b)
+        b.style().polish(b)
+
+
 # ===================================================================== Settings
 
 class SettingsPage(QtWidgets.QWidget):
     PACE_HINT = {"gentle": "60–100 a day, 10–20 an hour", "normal": "150–200 a day, 30–50 an hour",
                  "fast": "200–250 a day: more risk of action blocks"}
 
-    def __init__(self, ctx, go, on_change=None, on_theme=None):
+    def __init__(self, ctx, go, on_change=None, on_theme=None, on_start_over=None):
         super().__init__()
         self.ctx, self.go, self.on_change, self.on_theme = ctx, go, on_change, on_theme
+        self.on_start_over = on_start_over
         area, lay = scroll_page()
         QtWidgets.QVBoxLayout(self).addWidget(area)
         self.layout().setContentsMargins(0, 0, 0, 0)
@@ -133,6 +144,11 @@ class SettingsPage(QtWidgets.QWidget):
                         "Or pick the files here.",
                         button("Import…", slot=lambda: go("import")))])
         lay.addWidget(c)
+        from .chrome import ChromeCard
+        self.chrome = ChromeCard()                 # only while Google Chrome is missing
+        self.chrome.ready.connect(lambda: self.signin_b.setEnabled(not self.timer.isActive()))
+        lay.addWidget(self.chrome)
+        self.chrome.check()
         # Cleanup
         self.pace = Segmented([("gentle", "Gentle"), ("normal", "Normal"), ("fast", "Fast")])
         self.pace.changed.connect(self._set_pace)
@@ -197,9 +213,10 @@ class SettingsPage(QtWidgets.QWidget):
                         button("Copy log", slot=self.copy_log)),
             setting_row("Stop the cleanup", "Press Start on Home to continue later where it left off.",
                         button("Stop", slot=self.stop)),
-            setting_row("Delete everything for this account", "Snapshots, settings, logs and the Instagram "
-                        "sign-in saved on this PC. Nothing on Instagram changes.",
-                        button("Delete…", "danger", self.delete))])
+            setting_row("Start over", "Removes everything SlowUnfollow saved on this PC, as if you had just "
+                        "installed it: your lists, the cleanup and its history, stars, settings, logs and the "
+                        "Instagram sign-in. Nothing on Instagram changes.",
+                        button("Start over…", "danger", self.start_over))])
         lay.addWidget(c)
         lay.addStretch(1)
         self.timer = QtCore.QTimer(self)
@@ -256,25 +273,39 @@ class SettingsPage(QtWidgets.QWidget):
                                  f"@{s.get('user')}, not @{self.ctx.account}",
                 "closed": "The sign-in window was closed before signing in.",
                 "timeout": "The sign-in took too long; try again.",
-                "error": "The sign-in window couldn't start (is Google Chrome installed?)."}.get(
+                "error": "The sign-in window couldn't start. Close every Chrome window and try again.",
+                "no_chrome": "Google Chrome isn't installed: install it, then sign in."}.get(
             state, "Not signed in yet.")
         if procs.running_for(self.ctx.account) and (self.ctx.state().get("needs_human")):
             text += f"<br><span style='color:{TONES['amber']}'>The cleanup is waiting for you to sign in.</span>"
         self.login_state.setText(text)
+        set_signin_button(self.signin_b, session.signed_in(self.ctx.account), "Sign in to Instagram")
 
     def sign_in(self):
+        if not self.chrome.check():
+            return
+        from .chrome import ChromeOpening
         procs.start_login(self.ctx.account)
         self.login_state.setText("A Chrome window is opening on Instagram's login page. Sign in there "
                                  "(and finish any code step). This page updates when it's done.")
         self.signin_b.setEnabled(False)
         self.started = time.time()
         self.timer.start(3000)
+        self.opening = ChromeOpening(self, self.ctx.account)
+        self.opening.finished.connect(self._chrome_opened)
+        self.opening.start()
+
+    def _chrome_opened(self, reason):
+        if reason == "timeout":
+            self.login_state.setText("Chrome is taking long to open. If no window shows up, close every Chrome "
+                                     "window and try again.")
+            self.signin_b.setEnabled(True)
 
     def _login_poll(self):
         s = session.status(self.ctx.account)
-        if s.get("at", 0) >= self.started - 1 and s.get("state") in ("ok", "closed", "timeout", "error"):
+        if s.get("at", 0) >= self.started - 1 and s.get("state") in ("ok", "closed", "timeout", "error", "no_chrome"):
             self.timer.stop()
-            self.signin_b.setEnabled(True)
+            self.signin_b.setEnabled(self.chrome.check())
             self._show_login()
             if self.on_change:
                 self.on_change()
@@ -327,19 +358,14 @@ class SettingsPage(QtWidgets.QWidget):
         from ..notify import Notifier
         Notifier(self.ctx.cfg).send("SlowUnfollow test", "If you see this, notifications work.")
 
-    def delete(self):
-        a = self.ctx.account
-        r = QtWidgets.QMessageBox.question(
-            self, "Delete", f"Delete every snapshot, setting, log and the Instagram session saved for @{a} on this PC?\n\n"
-            "Nothing on Instagram changes.")
-        if r != QtWidgets.QMessageBox.Yes:
+    def start_over(self):
+        if ask(self, "Start over from zero?",
+               "Everything SlowUnfollow saved on this PC is removed: the lists from your download, the cleanup and "
+               "what it already did, stars, settings, logs, Start with Windows and the Instagram sign-in. Then "
+               "SlowUnfollow opens as if you had just installed it.<br><br>Nothing on Instagram changes: who you "
+               "unfollowed or removed stays that way. The daily limits start from zero too, so if the cleanup "
+               "ran today, start it again tomorrow.",
+               [("no", "Cancel", None), ("yes", "Remove everything", "danger")], icon="warn", color=1) != "yes":
             return
-        procs.stop_engine(a)
-        time.sleep(1)
-        try:
-            store.delete_account(a)
-        except OSError as e:
-            QtWidgets.QMessageBox.warning(self, "Delete", f"Some files are still in use (close the cleanup first): {e}")
-            return
-        if self.on_change:
-            self.on_change(deleted=True)
+        if self.on_start_over:
+            self.on_start_over()

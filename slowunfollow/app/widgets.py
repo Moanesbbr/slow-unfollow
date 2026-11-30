@@ -733,6 +733,131 @@ class DropZone(QtWidgets.QFrame):
             self.dropped.emit(paths)
 
 
+class Spinner(QtWidgets.QWidget):
+    """A turning arc. Only animates while it is visible."""
+
+    def __init__(self, size=44):
+        super().__init__()
+        self.setFixedSize(size, size)
+        self.angle = 0
+        self.timer = QtCore.QTimer(self)
+        self.timer.timeout.connect(self._turn)
+
+    def _turn(self):
+        self.angle = (self.angle + 8) % 360
+        self.update()
+
+    def showEvent(self, e):
+        self.timer.start(33)
+        super().showEvent(e)
+
+    def hideEvent(self, e):
+        self.timer.stop()
+        super().hideEvent(e)
+
+    def paintEvent(self, _):
+        p = QtGui.QPainter(self)
+        p.setRenderHint(QtGui.QPainter.Antialiasing)
+        r = QtCore.QRectF(self.rect()).adjusted(4, 4, -4, -4)
+        pen = QtGui.QPen(_c("line2"), 4)
+        p.setPen(pen)
+        p.drawEllipse(r)
+        pen.setColor(_c("accent"))
+        pen.setCapStyle(Qt.RoundCap)
+        p.setPen(pen)
+        p.drawArc(r, int(-self.angle * 16), int(100 * 16))
+
+
+def _blurred(pm):
+    """A soft blur of a window grab: shrink a lot, then grow back smoothly (cheap, no extra library)."""
+    if pm.isNull():
+        return pm
+    w, h = pm.width(), pm.height()
+    small = pm.scaled(max(1, w // 14), max(1, h // 14), Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+    mid = small.scaled(max(1, w // 4), max(1, h // 4), Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+    return mid.scaled(w, h, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+
+
+class BusyOverlay(QtWidgets.QWidget):
+    """Covers a whole window while it waits for something it can't hurry (Chrome opening): the window
+    blurred and dimmed underneath, a spinner, what's happening, and a way out. Nothing under it can
+    be clicked meanwhile."""
+    dismissed = QtCore.Signal()
+
+    def __init__(self, host):
+        win = host.window()
+        super().__init__(win)
+        self.win = win
+        self.back = QtGui.QPixmap()
+        self.hide()
+        outer = QtWidgets.QVBoxLayout(self)
+        outer.setAlignment(Qt.AlignCenter)
+        c = QtWidgets.QFrame()
+        c.setObjectName("alert")
+        c.setFixedWidth(440)
+        shadow = QtWidgets.QGraphicsDropShadowEffect(c)
+        shadow.setBlurRadius(48)
+        shadow.setOffset(0, 12)
+        shadow.setColor(QtGui.QColor(0, 0, 0, 120))
+        c.setGraphicsEffect(shadow)
+        lay = QtWidgets.QVBoxLayout(c)
+        lay.setContentsMargins(32, 28, 32, 22)
+        lay.setSpacing(12)
+        self.spinner = Spinner()
+        lay.addWidget(self.spinner, 0, Qt.AlignHCenter)
+        self.title = label("", "h2", wrap=True)
+        self.title.setAlignment(Qt.AlignHCenter)
+        self.text = label("", "muted", wrap=True)
+        self.text.setAlignment(Qt.AlignHCenter)
+        lay.addWidget(self.title)
+        lay.addWidget(self.text)
+        self.close_b = button("Hide this", "link", self.dismiss)
+        lay.addWidget(self.close_b, 0, Qt.AlignHCenter)
+        outer.addWidget(c)
+        win.installEventFilter(self)
+
+    def start(self, title, text="", can_hide=True):
+        """Blur the window as it looks now and show the message on top."""
+        self.setGeometry(self.win.rect())
+        self.back = _blurred(self.win.grab())
+        self.set_text(title, text)
+        self.close_b.setVisible(can_hide)
+        self.raise_()
+        self.show()
+        self.setFocus()
+
+    def set_text(self, title, text=""):
+        self.title.setText(title)
+        self.text.setText(text)
+        self.text.setVisible(bool(text))
+
+    def stop(self):
+        self.hide()
+        self.back = QtGui.QPixmap()
+
+    def dismiss(self):
+        self.stop()
+        self.dismissed.emit()
+
+    def eventFilter(self, obj, e):
+        if obj is self.win and e.type() == QtCore.QEvent.Resize and self.isVisible():
+            self.setGeometry(self.win.rect())
+        return False
+
+    def keyPressEvent(self, e):                     # keys don't reach the page underneath
+        if e.key() == Qt.Key_Escape and self.close_b.isVisible():
+            self.dismiss()
+
+    def mousePressEvent(self, e):
+        e.accept()
+
+    def paintEvent(self, _):
+        p = QtGui.QPainter(self)
+        if not self.back.isNull():
+            p.drawPixmap(self.rect(), self.back)
+        p.fillRect(self.rect(), _c("bg", 0.55))
+
+
 class NameList(QtWidgets.QListWidget):
     """A list of usernames; double-click opens the profile in the user's normal browser.
     Shows a quiet placeholder when empty."""
@@ -768,4 +893,4 @@ class NameList(QtWidgets.QListWidget):
 
 __all__ = ["label", "button", "card", "sep", "hbox", "scroll_page", "IconChip", "Tile", "tiles_row", "BarChart",
            "RingChart", "HoursStrip", "ToggleSwitch", "Segmented", "setting_row", "rows_card", "DropZone",
-           "NameList", "series"]
+           "NameList", "series", "Spinner", "BusyOverlay"]

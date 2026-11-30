@@ -274,19 +274,31 @@ def render(out, modes=("dark", "light"), export=None, size=(1280, 820)):
     from PySide6 import QtWidgets
     from . import procs, theme
     from .context import Context
+    from . import chrome
     from .main import NAV, Window
     from .setup import Setup
-    saved = (procs.running_for, procs.start_engine, Context.exports_in_downloads, Context.full_download_in_downloads)
+    from ..snapshot import Download
+    saved = (procs.running_for, procs.start_engine, Context.exports_in_downloads, Context.full_download_in_downloads,
+             Context.downloads, Context.download_summary, chrome.chrome_path)
     procs.running_for = lambda a: True                    # show the "running" look without an engine
     procs.start_engine = lambda a: ("running", "")        # never start anything from a preview
     # never show the real Downloads folder (it would put a real account in the screenshots)
     Context.exports_in_downloads = lambda self: [(os.path.join(home, "demo.zip"), acc, "2026-11-24")]
     Context.full_download_in_downloads = lambda self: []
+    new_day = (datetime.now() - timedelta(days=1)).strftime("%Y-%m-%d")
+    demo_downloads = [Download(acc, new_day, [os.path.join(home, f"instagram-{acc}-{new_day}-a.zip")], "json"),
+                      Download(acc, "2026-06-14", [os.path.join(home, f"instagram-{acc}-2026-06-14-b.zip")], "json"),
+                      Download(acc, "2026-06-02", [os.path.join(home, f"instagram-{acc}-2026-06-02-c.zip")], "html")]
+    Context.downloads = lambda self: demo_downloads
+    Context.download_summary = staticmethod(lambda dl: {} if dl.kind != "json" else (
+        {"followers": 1852, "following": 718, "first": "2016-03-04", "range": ""} if dl.date == new_day else
+        {"followers": 1790, "following": 741, "first": "2016-03-04", "range": ""}))
+    chrome.chrome_path = lambda: "C:/demo/chrome.exe"     # the same pictures on a PC without Chrome
     try:
         return _render(out, modes, acc, size, app_setup=(NAV, Window, Setup, Context, theme))
     finally:                                              # put everything back (tests run in one process)
-        (procs.running_for, procs.start_engine, Context.exports_in_downloads,
-         Context.full_download_in_downloads) = saved
+        (procs.running_for, procs.start_engine, Context.exports_in_downloads, Context.full_download_in_downloads,
+         Context.downloads, Context.download_summary, chrome.chrome_path) = saved
         import shutil
         shutil.rmtree(home, ignore_errors=True)           # the demo data folder isn't needed any more
 
@@ -354,6 +366,25 @@ def _render(out, modes, acc, size, app_setup):
             path = os.path.join(out, f"{mode}-setup-{n}-{name}.png")
             setup.grab().save(path)
             written.append(path)
+        from . import chrome                              # sign in: Chrome missing, then Chrome opening
+        setup.show_page("signin")
+        real, chrome.chrome_path = chrome.chrome_path, lambda: ""
+        try:
+            setup.chrome.check()
+            app.processEvents()
+            path = os.path.join(out, f"{mode}-setup-5b-signin-no-chrome.png")
+            setup.grab().save(path)
+            written.append(path)
+        finally:
+            chrome.chrome_path = real
+            setup.chrome.check()
+        overlay = chrome.BusyOverlay(setup)
+        overlay.start(*chrome.STEPS["starting"])
+        app.processEvents()
+        path = os.path.join(out, f"{mode}-setup-5c-signin-opening-chrome.png")
+        setup.grab().save(path)
+        written.append(path)
+        overlay.stop()
         setup.hide()
         setup.deleteLater()
     app.processEvents()

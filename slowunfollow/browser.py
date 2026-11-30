@@ -262,6 +262,37 @@ def parse_count(text, exact=None):
     return None
 
 
+CHROME_DOWNLOAD = "https://www.google.com/chrome/"
+
+
+def chrome_path():
+    """Where Google Chrome is installed, or '' when it isn't found. Looks where Chrome's installer
+    puts it (for everyone, or only this Windows user) and in Windows' App Paths list. Only used to
+    tell the user up front: a Chrome somewhere unusual still gets its chance when the browser starts."""
+    if os.name != "nt":
+        import shutil
+        return next((p for n in ("google-chrome", "google-chrome-stable", "chrome", "chromium")
+                     if (p := shutil.which(n))), "")
+    rel = os.path.join("Google", "Chrome", "Application", "chrome.exe")
+    for var in ("PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA", "PROGRAMW6432"):
+        base = os.environ.get(var)
+        if base and os.path.isfile(os.path.join(base, rel)):
+            return os.path.join(base, rel)
+    try:
+        import winreg
+    except ImportError:
+        return ""
+    for root in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+        try:
+            with winreg.OpenKey(root, r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe") as k:
+                p = winreg.QueryValue(k, None)
+        except OSError:
+            continue
+        if p and os.path.isfile(p.strip('"')):
+            return p.strip('"')
+    return ""
+
+
 def kill_own_browsers(profile_dir):
     """Close Chrome processes that use this app's own profile (never the user's normal Chrome,
     never another program's profile)."""

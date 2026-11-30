@@ -358,3 +358,108 @@ def looks_like_export(path):
         return any(list_field(n) in ("followers", "following") for n in src.names())
     finally:
         src.close()
+
+
+# ---------------------------------------------------------------- downloads in a folder
+
+MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
+
+
+def pretty_day(d):
+    """'2026-11-28' -> '28 Nov 2026' ('' stays '')."""
+    try:
+        y, m, dd = (int(x) for x in d.split("-"))
+        return f"{dd} {MONTHS[m - 1]} {y}"
+    except (ValueError, IndexError, AttributeError):
+        return d or ""
+
+
+def download_key(path):
+    """(account, day) from Meta's file name ('instagram-name-2026-11-28-x.zip'), or None. Parts of one
+    download share it; two different downloads never do."""
+    m = FILE_DATE_RE.search(os.path.basename(os.fspath(path)))
+    return (norm(m.group(1)) or "", m.group(2)) if m else None
+
+
+def mixed_downloads(paths):
+    """The different downloads among these files, oldest first, when there is more than one, else [].
+    Reading two downloads as one would mix their lists: someone who followed you in June and left
+    since would still count as a follower, someone you unfollowed since would still be in Following."""
+    keys = sorted({k for k in map(download_key, paths) if k}, key=lambda k: (k[1], k[0]))
+    return keys if len(keys) > 1 else []
+
+
+_KIND = {}          # (path, size, mtime) -> "json" | "html" | "": a zip is opened once, not every scan
+
+
+def export_kind(path):
+    """'json' (has the lists SlowUnfollow reads), 'html' (Instagram's default format) or ''."""
+    try:
+        st = os.stat(path)
+    except OSError:
+        return ""
+    key = (os.fspath(path), st.st_size, st.st_mtime_ns)
+    if key not in _KIND:
+        _KIND[key] = "json" if looks_like_export(path) else ("html" if is_html_export(path) else "")
+    return _KIND[key]
+
+
+@dataclass
+class Download:
+    """One Instagram download in a folder: all its zip parts (same account, same day)."""
+    owner: str
+    date: str
+    parts: list
+    kind: str = ""                    # "json" if a part has the lists, else "html" or ""
+
+
+def downloads_in(folder, settle=120, now=None):
+    """Instagram downloads in a folder (Downloads), newest first. Zips changed in the last `settle`
+    seconds are left out: they may still be downloading."""
+    import time
+    now = time.time() if now is None else now
+    try:
+        names = os.listdir(folder)
+    except OSError:
+        return []
+    groups = {}
+    for f in names:
+        key = download_key(f)
+        p = os.path.join(folder, f)
+        if not (key and f.lower().endswith(".zip")):
+            continue
+        try:
+            if now - os.path.getmtime(p) < settle:
+                continue
+        except OSError:
+            continue
+        groups.setdefault(key, []).append(p)
+    out = []
+    for (owner, date), parts in groups.items():
+        kinds = {export_kind(p) for p in parts}
+        kind = "json" if "json" in kinds else ("html" if "html" in kinds else "")
+        out.append(Download(owner, date, sorted(parts), kind))
+    return sorted(out, key=lambda d: (d.date, d.owner), reverse=True)
+
+
+_SUMMARY = {}
+
+
+def summary(paths):
+    """What a download holds, for choosing one: {followers, following, first (oldest follow day),
+    range ('' | 'maybe': see date_limited)}. Cached per file version."""
+    try:
+        key = tuple((os.fspath(p), os.path.getsize(p), os.path.getmtime(p)) for p in paths)
+    except OSError:
+        return {}
+    if key not in _SUMMARY:
+        try:
+            snap = load(list(paths))
+        except Exception:                       # a broken zip: the picker says it can't be read
+            _SUMMARY[key] = {}
+        else:
+            verdict, first = date_limited(snap)
+            ts = [e.timestamp for f in ("followers", "following") for e in getattr(snap, f).values() if e.timestamp]
+            _SUMMARY[key] = {"followers": len(snap.followers), "following": len(snap.following),
+                             "first": day(min(ts)) if ts else "", "range": verdict, "owner": snap.owner}
+    return _SUMMARY[key]
