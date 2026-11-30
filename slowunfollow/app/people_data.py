@@ -16,7 +16,16 @@ VERBS = [("removed", "Removed", 1), ("unfollowed", "Unfollowed", 5), ("cancelled
          ("accepted", "Accepted", 4), ("declined", "Declined", "muted"),
          ("kept (mutual now", "Follows you now", 4),       # the live check caught a stale download
          ("kept", "Kept", 4),
+         # nothing clicked: say why, not just "Skipped" (an account whose page "isn't available" is gone,
+         # renamed or blocked you; one you no longer follow / who no longer follows you needs nothing)
+         ("nothing to do (skip_gone", "Account gone", "muted"),
+         ("nothing to do (skip_not_following", "Not followed any more", "muted"),
+         ("nothing to do (skip_not_follower", "Not a follower any more", "muted"),
+         ("nothing to do (skip_accepted", "Request accepted", "muted"),
+         ("nothing to do (skip_not_requested", "No request any more", "muted"),
+         ("nothing to do (skip_no_request", "No request any more", "muted"),
          ("nothing to do", "Skipped", "muted")]
+SKIPPED = {p for k, p, _ in VERBS if k.startswith("nothing to do")}   # nothing was clicked: not "recent"
 KEEP_WORDS = {
     "mutual": "You follow each other", "close friend": "Close friend", "favorite": "Favorite",
     "safe list": "Starred: never unfollowed or removed", "keyword": "Name matches a keep word",
@@ -199,7 +208,7 @@ def recent_rows(done, n=8, now=None):
     """The latest actions in plain words, newest first."""
     out = []
     for u, pill, tone, when in reversed(done):
-        if pill == "Skipped":
+        if pill in SKIPPED:
             continue
         out.append({"u": u, "sub": f"{pill} · {ago(when, now)}" if when else pill, "pill": pill, "tone": tone,
                     "cat": "done", "star": False, "can_star": False})

@@ -44,11 +44,14 @@ class PlainWords(Base):
                      "gone1   # nothing to do (skip_gone) 2026-11-27 13:00\n"
                      "uf1   # unfollowed 2026-11-27 13:30\n"
                      "rm1   # removed follower 2026-11-27 13:55\n"
-                     "kp1   # kept (verified)\n")
+                     "kp1   # kept (verified)\n"
+                     "nf1   # nothing to do (skip_not_following) 2026-11-27 13:10\n"
+                     "x1   # nothing to do (something new) 2026-11-27 13:11\n")
         done = pd.read_done(p)
-        self.assertEqual([d[1] for d in done], ["Removed", "Skipped", "Unfollowed", "Removed", "Kept"])
+        self.assertEqual([d[1] for d in done], ["Removed", "Account gone", "Unfollowed", "Removed", "Kept",
+                                                "Not followed any more", "Skipped"])
         recent = pd.recent_rows(done, 3, now)
-        self.assertEqual([r["u"] for r in recent], ["kp1", "rm1", "uf1"])          # newest first, no "Skipped"
+        self.assertEqual([r["u"] for r in recent], ["kp1", "rm1", "uf1"])     # newest first, nothing skipped
         self.assertEqual(recent[1]["sub"], "Removed · 5 min ago")
         self.assertEqual(pd.ago(now - timedelta(days=1), now), "yesterday")
         self.assertTrue(all(not r["can_star"] for r in recent))
