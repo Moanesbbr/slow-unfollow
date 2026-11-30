@@ -2,7 +2,7 @@
 
 All notable changes. Dates are YYYY-MM-DD.
 
-## [Unreleased]
+## [0.1.6] - 2026-11-30
 
 ### Fixed
 - **Import a newer download** no longer squashes its rows together when the page is taller than the
