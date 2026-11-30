@@ -88,11 +88,32 @@ def pyinstaller(icon, verfile):
     cmd = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--windowed", "--onedir",
            "--name", NAME, "--icon", icon, "--version-file", verfile,
            "--distpath", APP_DIR, "--workpath", os.path.join(BUILD, "work"), "--specpath", BUILD,
-           "--paths", ROOT, "--collect-submodules", "slowunfollow"]
+           "--paths", ROOT, "--collect-submodules", "slowunfollow",
+           # Selenium 4.5x loads its browser modules lazily (importlib), invisible to PyInstaller
+           "--collect-submodules", "selenium.webdriver.chrome",
+           "--collect-submodules", "selenium.webdriver.chromium",
+           "--collect-submodules", "selenium.webdriver.common",
+           "--collect-submodules", "selenium.webdriver.remote"]
     for m in EXCLUDES:
         cmd += ["--exclude-module", m]
     cmd.append(os.path.join(HERE, "launcher.py"))
     subprocess.run(cmd, check=True, cwd=ROOT)
+
+
+def selfcheck():
+    """Run the built app's own check (slowunfollow/selfcheck.py): a part missing from the build
+    stops it here, before an installer exists."""
+    exe = os.path.join(APP_DIR, NAME, NAME + ".exe")
+    out = os.path.join(BUILD, "selfcheck.txt")
+    if os.path.exists(out):
+        os.remove(out)
+    env = dict(os.environ, SLOWUNFOLLOW_HOME=os.path.join(BUILD, "selfcheck-home"))
+    # --chrome: a headless Chrome on a blank page, as the cleanup starts it (GitHub's runners have Chrome)
+    code = subprocess.run([exe, "selfcheck", "--chrome", "--out", out], env=env, timeout=300).returncode
+    text = open(out, encoding="utf-8").read() if os.path.exists(out) else "(no result written)\n"
+    print("selfcheck:", text, end="")
+    if code != 0:
+        sys.exit(f"The built app is incomplete (exit code {code}); no installer made.")
 
 
 def installer(ver, icon):
@@ -117,6 +138,7 @@ def main():
     version_file(verfile, ver)
     pyinstaller(icon, verfile)
     print("app folder:", os.path.join(APP_DIR, NAME))
+    selfcheck()
     if not args.no_installer:
         installer(ver, icon)
 

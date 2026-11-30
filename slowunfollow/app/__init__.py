@@ -14,7 +14,7 @@ def _delete_windows_before_exit():
         return
     from PySide6 import QtCore, QtWidgets
     app = QtWidgets.QApplication.instance()
-    if app is None:
+    if not isinstance(app, QtWidgets.QApplication):   # none, or a QGuiApplication (build.py's icon)
         return
     for w in app.topLevelWidgets():
         w.deleteLater()                  # not close(): the main window would only hide to the tray

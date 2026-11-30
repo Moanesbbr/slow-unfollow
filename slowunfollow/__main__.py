@@ -372,6 +372,11 @@ def cmd_app(args):
     run(args.account, hidden=args.hidden)
 
 
+def cmd_selfcheck(args):
+    from . import selfcheck
+    sys.exit(selfcheck.main(args.out, chrome=args.chrome))
+
+
 def cmd_presets(_):
     for name, p in rules.PRESETS.items():
         parts = []
@@ -460,6 +465,11 @@ def main(argv=None):
     p = sub.add_parser("app", help="open the app")
     p.add_argument("--hidden", action="store_true", help="start in the tray only")
     p.set_defaults(fn=cmd_app)
+    p = sub.add_parser("selfcheck", help="check that every part of the app is installed")
+    p.add_argument("--out", help="write the result to this file (the installed app has no console)")
+    p.add_argument("--chrome", action="store_true",
+                   help="also start a headless Chrome on a blank page (throw-away profile)")
+    p.set_defaults(fn=cmd_selfcheck)
 
     args = ap.parse_args(argv)
     args.fn(args)

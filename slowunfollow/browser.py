@@ -305,8 +305,11 @@ class Instagram:
         # Selenium Manager (it finds Chrome and fetches a matching ChromeDriver) otherwise sends usage
         # statistics to plausible.io each time; the app has no telemetry, so it never does
         os.environ["SE_AVOID_STATS"] = "true"
-        from selenium import webdriver
-        opts = webdriver.ChromeOptions()
+        # Full module paths, not `webdriver.Chrome`: Selenium 4.5x loads those names lazily, which
+        # PyInstaller can't see, and 0.1.0/0.1.1 shipped without them (ModuleNotFoundError)
+        from selenium.webdriver.chrome.options import Options
+        from selenium.webdriver.chrome.webdriver import WebDriver as Chrome
+        opts = Options()
         opts.add_argument(f"--user-data-dir={os.path.abspath(self.profile_dir)}")
         opts.add_argument("--window-size=1200,900")
         opts.add_argument("--lang=en-US")          # the checks read English button texts
@@ -318,12 +321,12 @@ class Instagram:
         opts.add_experimental_option("prefs", {"intl.accept_languages": "en-US,en"})
         self.log("starting browser")
         try:
-            self.d = webdriver.Chrome(options=opts)
+            self.d = Chrome(options=opts)
         except Exception as e:
             n = kill_own_browsers(self.profile_dir)
             self.log(f"browser did not start ({type(e).__name__}); closed {n} leftover Chrome processes, retrying")
             time.sleep(3)
-            self.d = webdriver.Chrome(options=opts)
+            self.d = Chrome(options=opts)
         self.d.set_page_load_timeout(60)
         if self.hidden:
             self.hide_window()

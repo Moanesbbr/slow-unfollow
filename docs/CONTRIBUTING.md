@@ -91,7 +91,9 @@ the images after any UI change. The README screenshots are made this way (into `
 1. Set the new version in `pyproject.toml` and `slowunfollow/__init__.py`, and write its section in
    `CHANGELOG.md` (`## [0.2.0] - 2026-12-01`): that text becomes the release notes the app shows.
 2. Commit, then tag and push: `git tag v0.2.0 && git push origin v0.2.0`.
-3. The `release` workflow runs the tests, builds `SlowUnfollow-0.2.0-setup.exe` and creates a
+3. The `release` workflow runs the tests, builds the app, runs the built app's own `selfcheck`
+   (every module it loads later is in the build, and it can start a headless Chrome; a missing part
+   stops the release), builds `SlowUnfollow-0.2.0-setup.exe` and creates a
    **draft** release with it. Check it, then press **Publish**. Installed apps offer the update
    within a day (they ignore drafts and pre-releases, and refuse an installer whose SHA-256 doesn't
    match the one GitHub lists).
@@ -100,3 +102,7 @@ the images after any UI change. The README screenshots are made this way (into `
 
 Locally: `pip install pyinstaller`, [Inno Setup 6](https://jrsoftware.org/isinfo.php), then
 `python packaging/build.py` → `dist/SlowUnfollow-<version>-setup.exe`.
+
+Code that imports something only inside a function (Selenium, pywin32, ...) must name the full
+module (`from selenium.webdriver.chrome.options import Options`, not `webdriver.ChromeOptions`), and
+the module goes in `slowunfollow/selfcheck.py`'s list: PyInstaller only bundles what it can see.

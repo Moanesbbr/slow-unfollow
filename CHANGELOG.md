@@ -2,6 +2,19 @@
 
 All notable changes. Dates are YYYY-MM-DD.
 
+## [0.1.2] - 2026-11-30
+
+### Fixed
+- **The cleanup and the sign-in work again in the installed app.** 0.1.0 and 0.1.1 were built without
+  some of the parts that start Chrome (the newest Selenium loads them in a way the build tool didn't
+  see), so every turn failed and the cleanup paused each hour with "repeated errors
+  (ModuleNotFoundError)". Nothing was done on Instagram while it failed, and your lists and counters
+  are as they were; the cleanup carries on after this update.
+- Every build now checks itself before it becomes an installer: each part is there, and it starts
+  Chrome. A build that fails the check is never released.
+- When the cleanup pauses after errors, it now says what happened and what to do (for example
+  "Google Chrome did not start..." or "no internet"), instead of the error's technical name.
+
 ## [0.1.1] - 2026-11-30
 
 ### Fixed

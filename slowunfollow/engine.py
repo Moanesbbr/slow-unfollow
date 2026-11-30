@@ -64,6 +64,25 @@ def fmt_dur(sec):
     return f"{h}h{rem // 60:02d}" if h else f"{rem // 60}min"
 
 
+def explain_error(e):
+    """What the user reads (Home, tray, notification) after the same kind of error 3 times in a row:
+    what happened and what to do, in plain words. The technical line stays in activity.log."""
+    name = type(e).__name__
+    text = str(e).lower()
+    if isinstance(e, ImportError):
+        return ("SlowUnfollow is missing one of its own parts, a fault in this version, not in your account. "
+                "Update it (Help > Check for updates) or reinstall it from slowunfollow.vercel.app")
+    if name in ("SessionNotCreatedException", "NoSuchDriverException") or "chrome binary" in text \
+            or "chrome not reachable" in text or "chrome failed to start" in text:
+        return ("Google Chrome did not start. Check that Chrome is installed and opens normally; "
+                "closing every Chrome window can help")
+    if name in ("TimeoutException", "ConnectionError", "ConnectionRefusedError", "URLError") \
+            or "err_internet_disconnected" in text or "err_name_not_resolved" in text:
+        return "Instagram did not load 3 times in a row: no internet, or Instagram is slow right now"
+    return (f"Something went wrong 3 times in a row ({name}). If it keeps happening, "
+            "Help > Report a problem sends the details")
+
+
 def file_logger(account):
     lg = logging.getLogger(f"slowunfollow.{account}")
     lg.setLevel(logging.INFO)
@@ -619,7 +638,7 @@ class Engine:
                 self.ig.quit()
                 if self.errors_in_row >= 3:
                     self.errors_in_row = 0
-                    self.pause_for(1, f"repeated errors ({type(e).__name__}); see activity.log")
+                    self.pause_for(1, explain_error(e))
                 else:
                     self._sleep(60)
             finally:
