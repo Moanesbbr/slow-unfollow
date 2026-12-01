@@ -2,6 +2,15 @@
 
 All notable changes. Dates are YYYY-MM-DD.
 
+## [0.1.10] - 2026-12-01
+
+### Fixed
+- **Lists read by an older version are read again by themselves.** Updating to 0.1.9 didn't fix lists
+  already saved from a download in another language: they were saved when they were read. Saved lists
+  now remember which version read them; when it was an older one and that download is still in your
+  Downloads folder, SlowUnfollow reads it again within a minute of starting and brings the cleanup up
+  to date (a Close Friend who was queued comes off; nothing new is added without you). Home says so.
+
 ## [0.1.9] - 2026-12-01
 
 ### Fixed
