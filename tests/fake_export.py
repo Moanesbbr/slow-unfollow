@@ -21,13 +21,26 @@ def _sld(users, wrapper=None, with_value=True):
     return {wrapper: items} if wrapper else items
 
 
-def _lv(users):
+# Meta translates the labels and titles into the account's language, and writes UTF-8 text as if each
+# byte were a Latin-1 character ("PassÃ© en privÃ©"). Labels as seen in a real French download.
+LABELS = {"en": {"url": "URL", "name": "Name", "username": "Username",
+                 "private": "Switched to Private", "public": "Switched to Public"},
+          "fr": {"url": "URL", "name": "Nom", "username": "Nom de profil",
+                 "private": "Passé en privé", "public": "Passé en public"}}
+
+
+def _meta(text):
+    return text.encode("utf-8").decode("latin-1")
+
+
+def _lv(users, lang="en"):
     """label_values shape; users: {username: (timestamp, name, fbid)}."""
+    L = LABELS[lang]
     out = []
     for u, (ts, name, fbid) in users.items():
         out.append({"timestamp": ts, "media": [], "fbid": fbid,
-                    "label_values": [{"label": "URL", "value": ""}, {"label": "Name", "value": name},
-                                     {"label": "Username", "value": u}]})
+                    "label_values": [{"label": L["url"], "value": ""}, {"label": L["name"], "value": _meta(name)},
+                                     {"label": L["username"], "value": u}]})
     return out
 
 
@@ -37,8 +50,10 @@ def lv(*users, ts=T0):
 
 def make(path, owner="me.account", followers=None, following=None, close_friends=None,
          requests_sent=None, requests_received=None, favorites=None, split_followers=False,
-         media_only_part=None, private=False):
-    """Write a fake export .zip at `path`. followers/following: {username: timestamp}."""
+         media_only_part=None, private=False, lang="en"):
+    """Write a fake export .zip at `path`. followers/following: {username: timestamp}.
+    lang: "en" or "fr", the language of the account (labels and titles in the download)."""
+    L = LABELS[lang]
     files = {}
     followers = followers or {}
     if split_followers and len(followers) > 1:
@@ -49,16 +64,18 @@ def make(path, owner="me.account", followers=None, following=None, close_friends
     else:
         files[P + "followers_1.json"] = _sld(followers)
     files[P + "following.json"] = _sld(following or {}, "relationships_following", with_value=False)
-    files[P + "close_friends.json"] = _lv(close_friends or {})
-    files[P + "pending_follow_requests.json"] = _lv(requests_sent or {})
-    files[P + "follow_requests_you've_received.json"] = _lv(requests_received or {})
-    fav = _lv(favorites or {})
+    files[P + "close_friends.json"] = _lv(close_friends or {}, lang)
+    files[P + "pending_follow_requests.json"] = _lv(requests_sent or {}, lang)
+    files[P + "follow_requests_you've_received.json"] = _lv(requests_received or {}, lang)
+    fav = _lv(favorites or {}, lang)
     files[P + "profiles_you've_favorited.json"] = fav[0] if len(fav) == 1 else fav
     files["personal_information/personal_information/personal_information.json"] = {
-        "profile_user": [{"title": "", "string_map_data": {"Username": {"href": "", "value": owner, "timestamp": 0}}}]}
+        "profile_user": [{"title": "", "string_map_data": {L["username"]: {"href": "", "value": owner, "timestamp": 0}}}]}
     files["security_and_login_information/login_and_profile_creation/profile_privacy_changes.json"] = {
         "account_history_account_privacy_history": [
-            {"title": "Switched to Private" if private else "Switched to Public", "string_list_data": [{"timestamp": T0}]}]}
+            {"title": _meta(L["private"]), "string_list_data": [{"timestamp": T0 + DAY}]},
+            {"title": _meta(L["private"] if private else L["public"]), "string_list_data": [{"timestamp": T0 + 2 * DAY}]},
+            {"title": _meta(L["public"]), "string_list_data": [{"timestamp": T0}]}]}
     with zipfile.ZipFile(path, "w") as z:
         for name, data in files.items():
             z.writestr(name, json.dumps(data))

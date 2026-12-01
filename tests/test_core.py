@@ -17,7 +17,7 @@ from fake_export import DAY, T0, lv, make, named  # noqa: E402
 from slowunfollow import compare, rules, stats, store  # noqa: E402
 from slowunfollow.__main__ import main  # noqa: E402
 from slowunfollow.safelist import SafeList, suggest  # noqa: E402
-from slowunfollow.snapshot import load, looks_like_export  # noqa: E402
+from slowunfollow.snapshot import LIST_FILES, load, looks_like_export  # noqa: E402
 
 FOLLOWERS = {"anna": T0, "bob": T0 + DAY, "fan1": T0 + 2 * DAY, "fan2": T0 + 3 * DAY,
              "requested_fan": T0 + 4 * DAY, "user83920193": T0 + 5 * DAY, "cf_fan": T0 + 6 * DAY,
@@ -72,6 +72,27 @@ class SnapshotTests(Base):
         self.assertEqual(got["pending.fr"].name, "Lea")
         self.assertEqual(got["linked_one"].name, "Two Words")
         self.assertEqual(got["pending.fr"].fbid, "id_x")
+
+    def test_french_download_reads_like_the_english_one(self):
+        """A friend's French download showed 0 sent requests: Meta translates the labels ("Nom de
+        profil" for Username). The same account in French must read exactly like in English."""
+        lists = dict(close_friends=lv("cf_fan", "anna"), requests_sent=lv("requested_fan", "pending1"),
+                     requests_received=lv("asks.me"), favorites=lv("bob", "star"))
+        lists["requests_sent"]["pending1"] = (T0, "Élodie Café", "id_pending1")
+        for private in (False, True):
+            en = load(make(named(self.dir, "me.account", "2023-12-01"), private=private, **lists,
+                           followers=FOLLOWERS, following=FOLLOWING))
+            fr = load(make(named(self.dir, "me.account", "2023-12-02"), private=private, lang="fr", **lists,
+                           followers=FOLLOWERS, following=FOLLOWING))
+            for fld in LIST_FILES.values():
+                self.assertEqual({u: (e.timestamp, e.name, e.fbid) for u, e in getattr(fr, fld).items()},
+                                 {u: (e.timestamp, e.name, e.fbid) for u, e in getattr(en, fld).items()}, fld)
+            self.assertEqual(len(fr.requests_sent), 2)
+            self.assertEqual(fr.requests_sent["pending1"].name, "Élodie Café")
+            self.assertEqual(fr.privacy, en.privacy)
+            self.assertEqual(len(fr.privacy), 3)
+            self.assertEqual(fr.is_private, private)
+            self.assertEqual((fr.owner, fr.deleted), (en.owner, en.deleted))
 
     def test_translated_privacy_owner_and_comments(self):
         """Titles and keys are in the account's language too (a French download: "Passé en privé")."""
