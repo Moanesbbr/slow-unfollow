@@ -85,9 +85,12 @@ def raw_lists(paths):
                     data = [data]
                 for item in data:
                     u = None
-                    for lv in item.get("label_values") or []:
+                    lvs = item.get("label_values") or []
+                    for lv in lvs:
                         if lv.get("label") == "Username":
                             u = lv.get("value")
+                    if lvs and not u:              # labels in the account's language: URL, Name, Username
+                        u = lvs[-1].get("value")
                     for s in item.get("string_list_data") or []:
                         u = s.get("value") or item.get("title") or (
                             (href_re.search(s.get("href") or "") or [None, None])[1])
@@ -103,6 +106,8 @@ def raw_lists(paths):
 
 @unittest.skipUnless(PATHS, SKIP)
 class RealExportTests(unittest.TestCase):
+    longMessage = False      # a failure prints only our message: counts, never the usernames in the sets
+
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()
@@ -130,15 +135,15 @@ class RealExportTests(unittest.TestCase):
         with_lists = [p for p in PATHS if looks_like_export(p)]
         self.assertEqual(len(with_lists), 1, "expected exactly one part with the lists")
         alone = load(with_lists)
-        self.assertEqual(set(alone.followers), set(self.snap.followers))
-        self.assertEqual(set(alone.following), set(self.snap.following))
+        self.assertEqual(set(alone.followers), set(self.snap.followers), "followers differ")
+        self.assertEqual(set(alone.following), set(self.snap.following), "following differs")
 
     def test_every_list_matches_an_independent_reader(self):
         raw, deleted = raw_lists(PATHS)
         for fld in LIST_FILES.values():
             got = set(getattr(self.snap, fld))
             missing, extra = raw[fld] - got, got - raw[fld]
-            self.assertFalse(missing or extra,
+            self.assertFalse(bool(missing or extra),        # bool: the message must not list usernames
                              f"{fld}: {len(missing)} missing, {len(extra)} extra vs. the raw JSON")
         self.assertEqual(deleted, self.snap.deleted)
 
@@ -164,13 +169,13 @@ class RealExportTests(unittest.TestCase):
         s = self.snap
         self.assertEqual(len(s.mutuals) + len(s.fans), len(s.followers))
         self.assertEqual(len(s.mutuals) + len(s.not_following_back), len(s.following))
-        self.assertFalse(s.fans & s.not_following_back)
+        self.assertFalse(s.fans & s.not_following_back, "fans and not-following-back overlap")
 
     def test_compact_snapshot_round_trip_is_exact(self):
         back = store.load_snapshot_file(store.save_snapshot(self.snap))
         for fld in LIST_FILES.values():
             a, b = getattr(self.snap, fld), getattr(back, fld)
-            self.assertEqual(a.keys(), b.keys(), fld)
+            self.assertEqual(a.keys(), b.keys(), f"{fld}: usernames differ")
             diff = sum((a[u].timestamp, a[u].name, a[u].fbid) != (b[u].timestamp, b[u].name, b[u].fbid) for u in a)
             self.assertEqual(diff, 0, f"{fld}: {diff} entries changed on the way through the snapshot file")
         self.assertEqual((back.owner, back.taken_at, back.privacy), (self.snap.owner, self.snap.taken_at,
@@ -188,7 +193,8 @@ class RealExportTests(unittest.TestCase):
         by = {k: {a.username for a in acts if a.kind == k} for k in ("unfollow", "remove", "cancel_request")}
         self.assertLessEqual(by["unfollow"], set(s.following), f"{preset}: unfollows someone not followed")
         self.assertLessEqual(by["remove"], set(s.followers), f"{preset}: removes a non-follower")
-        self.assertLessEqual(by["cancel_request"], set(s.requests_sent) - set(s.following))
+        self.assertLessEqual(by["cancel_request"], set(s.requests_sent) - set(s.following),
+                             f"{preset}: cancels a request that isn't pending")
         everyone = PRESET_EVERYONE[preset]
         if "unfollow" not in everyone:
             self.assertFalse(by["unfollow"] & s.mutuals, f"{preset}: unfollows a mutual")
@@ -288,9 +294,9 @@ class RealExportTests(unittest.TestCase):
         for i, u in enumerate(added):
             new.followers[u] = type(next(iter(old.followers.values())))(u, base + i)
         c = compare.compare(old, new)
-        self.assertEqual(set(c["lost_followers"]), set(lost))
-        self.assertEqual(set(c["new_followers"]), set(added))
-        self.assertEqual(c["renamed"], {u: u + "_x9" for u in renamed})
+        self.assertEqual(set(c["lost_followers"]), set(lost), "lost followers differ")
+        self.assertEqual(set(c["new_followers"]), set(added), "new followers differ")
+        self.assertEqual(c["renamed"], {u: u + "_x9" for u in renamed}, "renames differ")
         self.assertEqual(c["net_followers"], len(added) - len(lost))
 
     def test_autocomplete_is_fast_enough_to_type(self):
@@ -332,7 +338,7 @@ class RealExportTests(unittest.TestCase):
             snap, msg = ctx.import_paths([parts[0][0]])
             self.assertIsNotNone(snap, msg)
             self.assertLess(time.perf_counter() - t, 5, "import blocks the window too long")
-            self.assertEqual(ctx.account, self.snap.owner)
+            self.assertEqual(ctx.account, self.snap.owner, "wrong account")
             self.assertEqual(ctx.exports_in_downloads(), [f for f in found if f[0] not in PATHS],
                              "an imported export is offered again")
         finally:
@@ -345,6 +351,8 @@ PRESET_EVERYONE = {name: {k for k in ("unfollow", "remove") if p.get(k) == "ever
 
 @unittest.skipUnless(PATHS, SKIP)
 class RealEngineSimulation(unittest.TestCase):
+    longMessage = False      # a failure prints only our message: counts, never the usernames in the sets
+
     """The real plan run by the engine for 3 simulated days against a pretend Instagram that holds
     the real lists. Checks the limits, that protected accounts are never touched, and how long the
     whole cleanup would really take."""
@@ -419,6 +427,8 @@ FULL = _full_download()
 
 @unittest.skipUnless(FULL, "no full download ('All information') of this account found")
 class RealFullDownloadTests(unittest.TestCase):
+    longMessage = False      # a failure prints only our message: counts, never the usernames in the sets
+
     """The rest of a real full download: counts only, never names or text."""
 
     @classmethod

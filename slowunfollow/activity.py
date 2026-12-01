@@ -22,7 +22,7 @@ import zipfile
 from collections import Counter, defaultdict
 from datetime import datetime
 
-from .snapshot import fix_text
+from .snapshot import USERNAME_RE, _lv_user, fix_text
 
 FORMAT = 3                      # 2: chat index, top people per year; 3: story stickers, saved posts, tracking
 # per account, in (count, last date) pairs: see _bump
@@ -151,14 +151,33 @@ def has_activity(paths):
 
 
 def _owner(item):
-    """The account a liked post or story belongs to (2026 export shape: section 'Owner' → 'Username')."""
-    for lv in item.get("label_values") or []:
-        if isinstance(lv, dict) and "dict" in lv and (lv.get("title") or "").lower() in ("owner", "media owner"):
+    """The account a liked post or story belongs to (2026 export shape: section 'Owner' → 'Username').
+    Meta translates the section titles and labels into the account's language; then the owner is the
+    first section holding a URL, Name, Username entry (they come Hashtags, Owner, Brand partner)."""
+    sections = [lv for lv in item.get("label_values") or [] if isinstance(lv, dict) and "dict" in lv]
+    for lv in sections:
+        if (lv.get("title") or "").lower() in ("owner", "media owner"):
             for d in lv["dict"] or []:
                 for x in d.get("dict") or []:
                     if (x.get("label") or "").lower() == "username" and x.get("value"):
                         return str(x["value"]).strip().lstrip("@").lower()
+    for lv in sections:
+        for d in lv["dict"] or []:
+            inner = d.get("dict") if isinstance(d, dict) else None
+            if isinstance(inner, list) and len(inner) == 3:
+                u, _ = _lv_user(inner)
+                if u:
+                    return u
     return None
+
+
+def _sm(sm, key, pos, what="value"):
+    """A string_map_data field by its English key, else by its place (the keys are translated too)."""
+    v = sm.get(key)
+    if v is None:
+        vals = list(sm.values())
+        v = vals[pos] if -len(vals) <= pos < len(vals) else None
+    return (v or {}).get(what) if isinstance(v, dict) else None
 
 
 def _items(data):
@@ -266,8 +285,10 @@ def read(paths, progress=None):
         for name in [n for n in names if n.startswith("your_instagram_activity/comments/") and n.endswith(".json")]:
             for item in _items(load(name, [])):
                 sm = item.get("string_map_data") or {}
-                u = str((sm.get("Media Owner") or {}).get("value") or "").strip().lstrip("@").lower()
-                ts = _secs((sm.get("Time") or {}).get("timestamp"))
+                u = str(_sm(sm, "Media Owner", 1) or "").strip().lstrip("@").lower()     # Comment, Media Owner, Time
+                if u and not USERNAME_RE.fullmatch(u):
+                    u = ""
+                ts = _secs(_sm(sm, "Time", -1, "timestamp"))
                 if ts:
                     yearly["comments"][_year(ts)] += 1
                 if u:

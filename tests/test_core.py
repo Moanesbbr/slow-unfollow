@@ -56,6 +56,43 @@ class SnapshotTests(Base):
         self.assertEqual(set(s.favorites), {"bob"})            # single-dict file shape
         self.assertFalse(s.is_private)
 
+    def test_translated_labels(self):
+        """Meta translates label_values labels into the account's language: a French account's pending
+        requests read 0 when only "Username" was looked for."""
+        from slowunfollow.snapshot import entries
+        fr = [{"timestamp": T0, "fbid": "id_x", "label_values": [
+            {"label": "URL", "value": ""}, {"label": "Nom", "value": "Lea"},
+            {"label": "Nom d'utilisateur", "value": "pending.fr"}]},
+            {"timestamp": T0, "label_values": [{"label": "Lien", "value": "https://www.instagram.com/linked_one"},
+                                               {"label": "Nom", "value": "Two Words"},
+                                               {"label": "Nom d'utilisateur", "value": "linked_one"}]},
+            {"timestamp": T0, "label_values": [{"label": "A", "value": ""}, {"label": "B", "value": "Not A User"}]}]
+        got = {e.username: e for e in entries(fr)}
+        self.assertEqual(set(got), {"pending.fr", "linked_one"})
+        self.assertEqual(got["pending.fr"].name, "Lea")
+        self.assertEqual(got["linked_one"].name, "Two Words")
+        self.assertEqual(got["pending.fr"].fbid, "id_x")
+
+    def test_translated_privacy_owner_and_comments(self):
+        """Titles and keys are in the account's language too (a French download: "Passé en privé")."""
+        from slowunfollow.activity import _owner, _sm
+        from slowunfollow.snapshot import privacy_kind
+        self.assertEqual([privacy_kind(t) for t in ("Switched to Private", "Passé en privé", "PassÃ© en public",
+                                                    "Zu öffentlich gewechselt", "Cambió a privada", "Something")],
+                         ["private", "private", "public", "public", "private", ""])
+        triple = [{"label": "URL", "value": ""}, {"label": "Nom", "value": "Some Name"},
+                  {"label": "Nom de profil", "value": "post.owner"}]
+        liked = {"label_values": [{"label": "URL", "value": "x"}, {"dict": [], "title": "Hashtags"},
+                                  {"dict": [{"dict": triple, "title": ""}], "title": "Propriétaire"},
+                                  {"dict": [{"dict": [dict(i) for i in triple[:2]] + [
+                                      {"label": "Nom de profil", "value": "brand.partner"}], "title": ""}],
+                                   "title": "Partenaire de marque"}]}
+        self.assertEqual(_owner(liked), "post.owner")
+        self.assertIsNone(_owner({"label_values": [{"dict": [], "title": "Hashtags"}]}))
+        sm = {"Commentaire": {"value": "nice"}, "Propriétaire du contenu": {"value": "post.owner"},
+              "Heure": {"timestamp": T0}}
+        self.assertEqual((_sm(sm, "Media Owner", 1), _sm(sm, "Time", -1, "timestamp")), ("post.owner", T0))
+
     def test_multi_part_and_split_followers(self):
         media = os.path.join(self.dir, "part1.zip")
         main_part = self.export(split_followers=True, media_only_part=media)

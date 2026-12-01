@@ -204,18 +204,37 @@ def list_field(name):
     return LIST_FILES.get(base)
 
 
+USERNAME_RE = re.compile(r"[a-z0-9._]{1,30}")
+
+
+def _lv_user(lv):
+    """(username, display name) from one label_values list, or (None, ""). Meta translates the labels
+    into the account's language ("Nom d'utilisateur", "Benutzername", ...), so when there's no English
+    "Username": take the username from an instagram.com link if there is one (the URL value is usually
+    empty), else from Meta's fixed order URL, Name, Username: the last value, if it looks like one."""
+    items = [i for i in lv if isinstance(i, dict)]
+    vals = {i.get("label"): i.get("value") for i in items}
+    u = norm(vals.get("Username"))
+    if u:
+        return u, vals.get("Name") or ""
+    values = [i.get("value") if isinstance(i.get("value"), str) else "" for i in items]
+    links = [norm(m.group(1)) for v in values if (m := USER_RE.search(v))]
+    last = norm(values[-1]) if values else None
+    u = links[0] if links else last if last and USERNAME_RE.fullmatch(last) else None
+    return (u, values[-2] if len(values) == 3 else "") if u else (None, "")
+
+
 def entries(node):
     """Yield Entry objects from any of the export's list shapes. Recurses, because the wrapper
     key changes between files (relationships_following, a bare list, a single dict, ...)."""
     if isinstance(node, dict):
         lv = node.get("label_values")
         if isinstance(lv, list):
-            vals = {i.get("label"): i.get("value") for i in lv if isinstance(i, dict)}
-            u = norm(vals.get("Username"))
+            u, name = _lv_user(lv)
             if u:
                 # fix first, strip after: in Meta's mojibake a UTF-8 continuation byte 0xA0 looks like a
                 # no-break space, and stripping it first breaks a name's last character (à, some Arabic)
-                yield Entry(u, to_seconds(node.get("timestamp")), fix_text(vals.get("Name") or "").strip(),
+                yield Entry(u, to_seconds(node.get("timestamp")), fix_text(name or "").strip(),
                             str(node.get("fbid") or ""))
         sld = node.get("string_list_data")
         if isinstance(sld, list):
@@ -235,6 +254,20 @@ def entries(node):
     elif isinstance(node, list):
         for v in node:
             yield from entries(v)
+
+
+# "Switched to Private" in the account's language; private is checked first ("非公開" holds "公開")
+PRIVATE_WORDS = ("priv", "gizli", "خاص", "закрыт", "非公開", "비공개", "ส่วนตัว")
+PUBLIC_WORDS = ("publi", "públic", "pubblic", "öffentlich", "openbaar", "herkese", "عام", "общедоступ",
+                "открыт", "公開", "공개", "สาธารณะ")
+
+
+def privacy_kind(title):
+    """'private' | 'public' | '' for a privacy-history entry's title, in any language seen so far."""
+    t = fix_text(title or "").lower()
+    if any(w in t for w in PRIVATE_WORDS):
+        return "private"
+    return "public" if any(w in t for w in PUBLIC_WORDS) else ""
 
 
 def _string_map(node, key):
@@ -278,17 +311,22 @@ def load(paths) -> Snapshot:
                             snap.owner = norm(u)
                 elif low.endswith("profile_changes.json"):
                     for node in src.load(name).get("profile_profile_change") or []:
-                        what, _ = _string_map(node, "Changed")
-                        old, _ = _string_map(node, "Previous value")
-                        new, _ = _string_map(node, "New value")
-                        _, ts = _string_map(node, "Change date")
+                        if "Changed" in (node.get("string_map_data") or {}):
+                            what, _ = _string_map(node, "Changed")
+                            old, _ = _string_map(node, "Previous value")
+                            new, _ = _string_map(node, "New value")
+                            _, ts = _string_map(node, "Change date")
+                        else:                   # keys in the account's language, same order
+                            vals = [v for v in (node.get("string_map_data") or {}).values() if isinstance(v, dict)]
+                            what, old, new = (fix_text(v.get("value") or "") for v in (vals + [{}] * 3)[:3])
+                            ts = to_seconds(vals[3].get("timestamp")) if len(vals) > 3 else None
                         snap.profile_changes.append({"what": what, "old": old, "new": new, "date": day(ts)})
                 elif low.endswith("profile_privacy_changes.json"):
                     for node in src.load(name).get("account_history_account_privacy_history") or []:
-                        title = (node.get("title") or "").lower()
                         ts = next((to_seconds(i.get("timestamp")) for i in node.get("string_list_data") or []), None)
-                        if ts and ("private" in title or "public" in title):
-                            snap.privacy.append((ts, "private" if "private" in title else "public"))
+                        kind = privacy_kind(node.get("title"))
+                        if ts and kind:
+                            snap.privacy.append((ts, kind))
         finally:
             src.close()
     snap.privacy.sort(reverse=True)
