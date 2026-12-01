@@ -234,6 +234,7 @@ def demo_account(home, rng):
     store.write_json(store.file_in(acc, "fresh.json"), {"report": {     # Home: "Lists updated" with newcomers
         "date": new.taken_at, "at": now, "dropped": 9, "running": True, "new_followers": 23, "lost_followers": 6,
         "headline": "", "offered": [a.to_item() for a in left[-14:]]}})
+    store.write_json(store.file_in(acc, "star.json"), {"answered": "demo"})   # no popup over screenshots or tests
     by_hour = [0.05] * 7 + [0.6, 0.85, 0.9, 0.92, 0.9, 0.75, 0.8, 0.88, 0.9, 0.9, 0.85, 0.8, 0.82, 0.86, 0.7, 0.4, 0.1]
     st = {
         "queue": [a.to_item() for a in left], "queue_mtime": os.path.getmtime(store.file_in(acc, "queue.json")),
@@ -355,6 +356,17 @@ def _render(out, modes, acc, size, app_setup):
         path = os.path.join(out, f"{mode}-00-home-narrow-sidebar.png")
         win.grab().save(path)
         written.append(path)
+        win.toggle_side()
+        from . import star                                # the one-time star popup (drawn, never exec'd)
+        from .widgets import Alert
+        popup = Alert(win, star.TITLE, star.TEXT, star.BUTTONS, "star_fill", 2)
+        popup.show()
+        app.processEvents()
+        path = os.path.join(out, f"{mode}-00-star-popup.png")
+        popup.grab().save(path)
+        written.append(path)
+        popup.close()
+        popup.deleteLater()
         win.hide()
         win.deleteLater()
         setup = Setup(Context(acc))                       # the first-run screens

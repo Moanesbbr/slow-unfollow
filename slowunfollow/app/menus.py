@@ -19,7 +19,7 @@ from PySide6 import QtCore, QtGui, QtWidgets
 from PySide6.QtCore import Qt
 
 from .. import __version__, crashlog, store, updates
-from . import theme
+from . import star, theme
 from .widgets import IconChip, Segmented, ask, button, label
 
 SITE = "https://slowunfollow.vercel.app"
@@ -73,7 +73,7 @@ def build(win, on_quit):
     _act(h, "Questions and answers", lambda: open_url(FAQ))
     _act(h, "What's new", lambda: open_url(updates.RELEASES_URL))
     h.addSeparator()
-    _act(h, "★ Star SlowUnfollow on GitHub", lambda: open_url(updates.REPO_URL))   # how others find it
+    _act(h, "★ Star SlowUnfollow on GitHub", lambda: star.star_on_github(win.ctx.account, "menu"))   # how others find it
     _act(h, "Send feedback…", lambda: FeedbackDialog(win).exec())
     _act(h, "Report a problem…", lambda: report_problem(win))
     h.addSeparator()

@@ -11,6 +11,8 @@ on:
 
 permissions:
   contents: write
+  id-token: write        # the build attestation: proof the installer was built here, from this tag
+  attestations: write
 
 jobs:
   installer:
@@ -50,6 +52,37 @@ jobs:
                     "Already installed? The app offers the update by itself (Help → Check for updates).")
           open("release-notes.md", "w", encoding="utf-8").write(notes)
           EOF
+      # Three ways for anyone to check the installer, shown in the notes and on the website's
+      # "Verify the installer" page (which reads the SHA-256 from GitHub's API).
+      - name: One installer name that never changes (the website's download button)
+        shell: bash
+        run: cp dist/SlowUnfollow-*-setup.exe dist/SlowUnfollow-setup.exe
+      - name: Build attestation (gh attestation verify SlowUnfollow-setup.exe --repo <this repo>)
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: dist/SlowUnfollow-*setup.exe
+      - name: VirusTotal scan (skipped without the VT_API_KEY secret, a free VirusTotal account's key)
+        shell: bash
+        env:
+          VT_API_KEY: ${{ secrets.VT_API_KEY }}
+        run: |
+          if [ -z "$VT_API_KEY" ]; then echo "::notice::No VT_API_KEY secret: the installer wasn't sent to VirusTotal"; exit 0; fi
+          # over 32 MB: VirusTotal hands out a one-time upload address first
+          url=$(curl -sSf -H "x-apikey: $VT_API_KEY" https://www.virustotal.com/api/v3/files/upload_url \
+                | python -c "import json, sys; print(json.load(sys.stdin)['data'])")
+          curl -sSf -H "x-apikey: $VT_API_KEY" -F "file=@dist/SlowUnfollow-setup.exe" "$url" > /dev/null
+          echo "VT_SENT=1" >> "$GITHUB_ENV"
+      - name: Check-your-download section in the release notes
+        shell: bash
+        run: |
+          sha=$(sha256sum dist/SlowUnfollow-setup.exe | cut -d' ' -f1)
+          {
+            echo
+            echo "**Check your download**"
+            echo "- SHA-256: \`$sha\`. In PowerShell: \`Get-FileHash .\\SlowUnfollow-setup.exe\`; the two must match."
+            echo "- Built by GitHub Actions from this tag's public code: [build attestation](https://github.com/${GITHUB_REPOSITORY}/attestations). Check it with \`gh attestation verify SlowUnfollow-setup.exe --repo ${GITHUB_REPOSITORY}\`."
+            if [ -n "$VT_SENT" ]; then echo "- [VirusTotal scan](https://www.virustotal.com/gui/file/$sha): what about 70 antivirus engines say about this file."; fi
+          } >> release-notes.md
       - name: Draft release with the installer
         shell: bash
         env:
@@ -57,6 +90,5 @@ jobs:
         # the same installer also without the version in its name, for one link that never changes
         # (the website's download button): /releases/latest/download/SlowUnfollow-setup.exe
         run: |
-          cp dist/SlowUnfollow-*-setup.exe dist/SlowUnfollow-setup.exe
           gh release create "${GITHUB_REF_NAME}" dist/SlowUnfollow-*-setup.exe dist/SlowUnfollow-setup.exe \
             --draft --title "SlowUnfollow ${GITHUB_REF_NAME#v}" --notes-file release-notes.md

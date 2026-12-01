@@ -42,8 +42,8 @@ class UiTests(unittest.TestCase):
         from slowunfollow.app import preview
         from slowunfollow.app.main import NAV
         files = preview.render(os.path.join(self.tmp.name, "shots"), ("dark", "light"))
-        self.assertEqual(len(files), 2 * (len(NAV) + 3 + 6 + 2))   # pages, received requests, update bar, narrow sidebar,
-        # setup, sign in without Chrome / while Chrome opens
+        self.assertEqual(len(files), 2 * (len(NAV) + 4 + 6 + 2))   # pages, received requests, update bar, narrow sidebar,
+        # star popup, setup, sign in without Chrome / while Chrome opens
         for f in files:
             self.assertGreater(os.path.getsize(f), 10_000, os.path.basename(f))
 

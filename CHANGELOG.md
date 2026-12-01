@@ -2,6 +2,17 @@
 
 All notable changes. Dates are YYYY-MM-DD.
 
+## [0.3.0] - 2026-12-01
+
+### Added
+- **One question, once: a GitHub star.** After the cleanup has done 100 accounts, or a week after its
+  first one, a popup over Home asks whether SlowUnfollow helped and offers to open its GitHub page.
+  Stars are how people find a free app, and they help it get signed so Windows stops warning. "No
+  thanks", Esc or starring from the Help menu ends it for good. It only opens a link: nothing is sent.
+- **Every release can be checked three ways.** The release notes now list the installer's SHA-256, a
+  build attestation from GitHub (proof it was built by GitHub Actions from the public code; check it
+  with `gh attestation verify`) and, when the project's VirusTotal key is set, a link to its scan.
+
 ## [0.2.0] - 2026-12-01
 
 ### Fixed

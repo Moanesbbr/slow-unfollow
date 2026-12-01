@@ -19,6 +19,7 @@ from .people_data import days_left, pending_requests, recent_rows
 from .people_list import PeopleView
 from .theme import TONES
 from .fresh import FreshBanner
+from .star import StarPrompt
 from .widgets import RingChart, _c, ask, button, card, label, scroll_page
 
 
@@ -134,6 +135,7 @@ class HomePage(QtWidgets.QWidget):
 
         self.fresh = FreshBanner(ctx, self.refresh)        # lists getting old / what a new download changed
         lay.addWidget(self.fresh)
+        self.star = StarPrompt(self, ctx)                  # a popup, once, after the cleanup has clearly helped
 
         cards = QtWidgets.QHBoxLayout()
         cards.setSpacing(14)
@@ -366,4 +368,5 @@ class HomePage(QtWidgets.QWidget):
         self.fill_rhythm(st, running and not paused)
         self.fill_workflow()
         self.fresh.refresh()
+        self.star.refresh(done, quiet=tone == "red" or self.fresh.isVisibleTo(self))
         self.recent.set_rows(recent_rows(self.ctx.done_log()))

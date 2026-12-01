@@ -158,6 +158,13 @@ net followers per week. The newest export also refreshes the queue. Reminder eve
 - [ ] Signed releases. SignPath Foundation declined on 2026-11-30: not enough public visibility yet
       (stars, forks, articles, independent mentions); reapply once those exist. Meanwhile: unsigned,
       with "Verify the installer" (SHA-256) on the website. GitHub repo with a clean history
+- [x] Trust and stars (2026-12-01): build attestation, SHA-256 and VirusTotal in each release; the
+      website's "Why trust it" section (does / never does, three checks, live GitHub facts, the maker)
+      and live star count; a one-time star popup in the app (100 done or a week in)
+- [ ] **At 1.0.0: reach (user's decision, 2026-12-01).** winget package; listings on AlternativeTo,
+      Softpedia and MajorGeeks (their clean-scan badges); one article (dev.to / Medium), then Show HN,
+      r/opensource, r/software (check each one's self-promotion rules); "good first issue" labels.
+      Then reapply to SignPath. Not before 1.0.0: the app should be out of preview first
 
 **Phase 4: the rest of the download** (planned 2026-11-27, user's choices)
 

@@ -1,10 +1,10 @@
 <div align="center">
 
-<img src="assets/banner.svg" alt="SlowUnfollow: unfollow at human pace, never sees your password" width="100%">
+<img src="assets/banner.svg" alt="SlowUnfollow: who doesn't follow you back? Unfollow them slowly" width="100%">
 
 # SlowUnfollow
 
-#### Unfollow at human pace. Never sees your password.
+#### Who doesn't follow you back? Unfollow them slowly.
 
 [![tests](https://github.com/Moanesbbr/slow-unfollow/actions/workflows/tests.yml/badge.svg)](https://github.com/Moanesbbr/slow-unfollow/actions/workflows/tests.yml)
 [![Last commit](https://img.shields.io/github/last-commit/Moanesbbr/slow-unfollow?color=a5c8ff)](https://github.com/Moanesbbr/slow-unfollow/commits/main)
