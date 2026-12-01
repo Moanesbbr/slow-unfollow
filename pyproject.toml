@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "slowunfollow"
-version = "0.1.10"
+version = "0.2.0"
 description = "Free, open-source Windows app for Instagram: see who doesn't follow you back, unfollow slowly, remove ghost followers."
 readme = "README.md"
 license = { text = "MIT" }

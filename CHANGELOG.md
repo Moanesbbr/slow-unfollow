@@ -2,7 +2,7 @@
 
 All notable changes. Dates are YYYY-MM-DD.
 
-## [0.1.10] - 2026-12-01
+## [0.2.0] - 2026-12-01
 
 ### Fixed
 - **Lists read by an older version are read again by themselves.** Updating to 0.1.9 didn't fix lists
