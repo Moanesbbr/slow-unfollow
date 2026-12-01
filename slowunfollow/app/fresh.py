@@ -19,7 +19,7 @@ from PySide6 import QtWidgets
 from PySide6.QtCore import Qt
 
 from .. import refresh, rules, store
-from ..snapshot import day, pretty_day
+from ..snapshot import READER, day, pretty_day
 from .pages import DYI_URL, confirm_removals, open_url
 from .widgets import IconChip, ask, button, label
 
@@ -88,10 +88,13 @@ def newer_downloads(ctx):
     for path, owner, date in ctx.exports_in_downloads():
         if owner == ctx.account and date > (ctx.snap.taken_at or "") and date not in ctx.skipped_downloads:
             groups[date].append(path)
-    if ctx.lists_limited():          # lists from a "Last year" download: a complete one of the same day will do
+    limited = ctx.lists_limited()    # lists from a "Last year" download: a complete one of the same day will do
+    old_reader = ctx.snap.reader < READER   # lists read by an older SlowUnfollow (0.1.8 missed non-English
+    if limited or old_reader:               # labels): the same download, read again, will do
         for dl in ctx.downloads():
             if (dl.kind == "json" and dl.owner == ctx.account and dl.date == ctx.snap.taken_at
-                    and dl.date not in ctx.skipped_downloads and ctx.download_summary(dl).get("range") == ""):
+                    and dl.date not in ctx.skipped_downloads
+                    and (old_reader or ctx.download_summary(dl).get("range") == "")):
                 groups[dl.date] = list(dl.parts)
     return sorted(groups.items())
 
@@ -132,11 +135,18 @@ class FreshBanner(QtWidgets.QFrame):
         age = ctx.days_since_export() or 0
         days = int(ctx.cfg.get("fresh_reminder_days") or 0)
         self.mode = None
-        if newer_downloads(ctx):
+        found = newer_downloads(ctx)
+        if found:
             self.mode = "found"
-            self.title.setText("A newer download is in your Downloads folder")
-            self.text.setText("Update your lists from it: who no longer fits comes off the cleanup; nothing new is "
-                              "added without you.")
+            if found[-1][0] == ctx.snap.taken_at and ctx.snap.reader < READER:
+                self.title.setText("Your download can be read again, completely")
+                self.text.setText("This version reads downloads in every language: lists like Close Friends or the "
+                                  "requests you sent may have been missing. Read it again: who no longer fits comes "
+                                  "off the cleanup; nothing new is added without you.")
+            else:
+                self.title.setText("A newer download is in your Downloads folder")
+                self.text.setText("Update your lists from it: who no longer fits comes off the cleanup; nothing new "
+                                  "is added without you.")
             self.main_b.setText("Update my lists")
         elif ctx.lists_limited():
             self.mode = "limited"

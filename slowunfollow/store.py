@@ -202,13 +202,13 @@ def to_dict(snap: Snapshot):
                       for u, e in sorted(getattr(snap, fld).items())}
     return {"format": FORMAT, "owner": snap.owner, "taken_at": snap.taken_at, "lists": lists,
             "deleted": snap.deleted, "profile_changes": snap.profile_changes,
-            "privacy": snap.privacy}
+            "privacy": snap.privacy, "reader": snap.reader}
 
 
 def from_dict(d) -> Snapshot:
     snap = Snapshot(owner=d.get("owner", ""), taken_at=d.get("taken_at", ""),
                     deleted=d.get("deleted") or {}, profile_changes=d.get("profile_changes") or [],
-                    privacy=[tuple(p) for p in d.get("privacy") or []])
+                    privacy=[tuple(p) for p in d.get("privacy") or []], reader=int(d.get("reader") or 1))
     for fld, items in (d.get("lists") or {}).items():
         if fld not in LIST_FILES.values():
             continue

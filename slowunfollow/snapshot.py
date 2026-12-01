@@ -25,6 +25,9 @@ from datetime import datetime, timezone
 USER_RE = re.compile(r"instagram\.com/(?:_u/)?([A-Za-z0-9._]+)")
 FILE_DATE_RE = re.compile(r"instagram-(.+?)-(\d{4}-\d{2}-\d{2})")
 DELETED_PREFIX = "__deleted__"
+# Raise when the reader learns something that changes what an export gives (2: any language, 0.1.9).
+# Saved lists made by an older reader are read again from the same download if it is still there.
+READER = 2
 
 # file name (without .json, lower case, numeric part suffix removed) -> Snapshot field
 LIST_FILES = {
@@ -108,6 +111,7 @@ class Snapshot:
     profile_changes: list = field(default_factory=list)  # [{"what", "old", "new", "date"}]
     privacy: list = field(default_factory=list)          # [(timestamp, "public"|"private")], newest first
     files_read: dict = field(default_factory=dict)       # field -> number of files
+    reader: int = READER              # version of this reader that made it (saved lists: see READER)
 
     # ---- relationships
     @property
