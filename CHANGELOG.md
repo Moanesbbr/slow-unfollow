@@ -2,6 +2,17 @@
 
 All notable changes. Dates are YYYY-MM-DD.
 
+## [0.1.9] - 2026-12-01
+
+### Fixed
+- **Downloads from an Instagram account set to another language read fully.** Meta translates the
+  labels inside the download (French: "Nom de profil" instead of "Username"), and SlowUnfollow only
+  knew the English ones: the follow requests you sent showed 0, and Close Friends, Favorites, Blocked,
+  Restricted and the requests you received came out empty, so "keep Close Friends" protected no one.
+  The username is now found whatever the language. The same goes for a full download's likes, story
+  likes, stickers and comments ("keep people you interacted with") and for the private/public history.
+  English downloads read exactly as before.
+
 ## [0.1.8] - 2026-12-01
 
 ### Added
