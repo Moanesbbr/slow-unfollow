@@ -2,7 +2,7 @@
 
 All notable changes. Dates are YYYY-MM-DD.
 
-## [Unreleased]
+## [0.1.8] - 2026-12-01
 
 ### Added
 - **Unsaved changes are said plainly on the People page.** When the choices on the left differ from the
